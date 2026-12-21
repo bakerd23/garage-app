@@ -1,0 +1,430 @@
+// App shell: startup, seed data, routing and the record-keeping views (garage, car, log, tools, settings, about).
+import * as db from './db.js';
+import { S } from './db.js';
+import { esc, today, fmtDay, num, mi, money, money2, uid, ymm, okColor, remStatus, remLabel, remClass, parseParts, partsText, csvCell, download, shrinkImage } from './util.js';
+import * as ai from './ai.js';
+import { md } from './md.js';
+import { decodeVin } from './vin.js';
+import { $, $$, toast, status, veh, vehicles, garageName, thinking, aiErrText, needKey, historyFor, maintenanceFor, openDlg, initDlg, fld, carPic, fillVSel, initMics, canSpeak, canDictate, pickVoice, vehLine, specsText } from './core.js';
+import * as ask from './ask.js';
+import * as manuals from './manuals.js';
+import * as forscan from './forscan-view.js';
+import * as live from './live.js';
+import * as workbench from './workbench.js';
+import * as job from './job.js';
+import * as sound from './sound.js';
+import * as snap from './snap.js';
+
+const GIFT_TITLE = 'Merry Christmas, Dad';
+const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
+
+Now Arnold, Eastwood, Golfball, Frenchy, Zorro and Englewood each have their own records, their manuals are in your pocket, and you've got a shop assistant that never gets tired of questions. It was built by AI, which seemed right for you.
+
+I hope you love it.`;
+const SEED = [
+  { name: 'Arnold', year: 2018, make: 'Ford', model: 'Flex', engine: '3.5L V6', cyl: 6, color: '#2f3e4e' },
+  { name: 'Eastwood', year: 2012, make: 'Ford', model: 'Escape', engine: '', cyl: '', color: '#8a1e1e' },
+  { name: 'Golfball', year: 2006, make: 'Mercury', model: 'Montego', engine: '3.0L V6', cyl: 6, color: '#e9e7e1' },
+  { name: 'Frenchy', year: '', make: 'Jeep', model: 'Wrangler', engine: '', cyl: '', color: '#b9b09a' },
+  { name: 'Zorro', year: '', make: 'Ford', model: 'Edge', engine: '', cyl: '', color: '#1c1c1c' },
+  { name: 'Englewood', year: '', make: 'Ford', model: 'Taurus', engine: '', cyl: '', color: '#7b8187' },
+];
+const SEED_TOOLS = ['Digital multimeter', 'OBD-II adapter with FORScan', 'Floor jack and jack stands', '3/8" and 1/2" socket sets', 'Click-type torque wrench'];
+
+async function seed() {
+  if (S.vehicles.length || S.settings.seeded) return;
+  let i = 0; for (const v of SEED) await db.put('vehicles', { ...v, id: uid(), order: i++ });
+  for (const name of SEED_TOOLS) await db.put('tools', { id: uid(), name, kind: 'own' });
+  await db.put('settings', { id: 'main', seeded: true, garageName: "Dad's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120 });
+}
+
+/* ---------- routing ---------- */
+const VIEWS = ['garage', 'car', 'log', 'ask', 'diagnose', 'job', 'live', 'sound', 'forscan', 'manuals', 'tools', 'settings', 'about'];
+const MOD = { ask, manuals, forscan, live, diagnose: workbench, job, sound };
+export const cur = { v: 'garage', arg: null };
+function route() {
+  const h = decodeURIComponent(location.hash.slice(1)) || 'garage'; let v = h, arg = null;
+  if (h.startsWith('car-')) { v = 'car'; arg = h.slice(4); }
+  if (!VIEWS.includes(v)) v = 'garage';
+  const changed = cur.v !== v || cur.arg !== arg; const prev = cur.v; cur.v = v; cur.arg = arg;
+  $$('main>section').forEach(s => s.hidden = s.id !== 'v-' + v);
+  $$('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'car' ? 'garage' : v)));
+  if (changed) { if (prev !== v) MOD[prev]?.leave?.(); onEnter[v]?.(arg); MOD[v]?.enter?.(arg); window.scrollTo(0, 0); $('nav a.on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }
+  render();
+}
+const onEnter = {};
+function render() {
+  fillVSel();
+  $('#brandName').textContent = garageName();
+  const st = S.settings; $('#giftLine').hidden = !st.giftMessage;
+  $('#giftText').textContent = (st.giftTitle || 'A gift') + (st.giftFrom ? ' from ' + st.giftFrom : '');
+  refreshAi();
+  ({ garage: renderGarage, car: renderCar, log: renderLog, tools: renderTools, settings: renderSettings, about: renderAbout })[cur.v]?.();
+  MOD[cur.v]?.render?.(cur.arg);
+}
+export const rerender = render;
+function refreshAi() {
+  const k = ai.hasKey();
+  $$('[data-nokey]').forEach(e => e.hidden = k);
+  $('#askSend').disabled = !k;
+}
+
+/* ---------- blobs into <img data-blob> ---------- */
+const hydrate = new MutationObserver(() => { for (const img of document.querySelectorAll('img[data-blob]:not([src])')) db.blobUrl(img.dataset.blob).then(u => { if (u) img.src = u; }); });
+
+/* ---------- garage ---------- */
+function renderGarage() {
+  const vs = vehicles();
+  const due = S.reminders.filter(r => { const v = veh(r.vehicleId); const s = v && remStatus(r, v); return s && s.f != null && s.f >= .85; });
+  $('#garageSub').textContent = `${vs.length} vehicle${vs.length == 1 ? '' : 's'} · ${due.length} item${due.length == 1 ? '' : 's'} due`;
+  $('#cars').innerHTML = vs.map(v => {
+    const rs = S.reminders.filter(r => r.vehicleId === v.id).map(r => remStatus(r, v).f).filter(f => f != null);
+    const worst = rs.length ? Math.max(...rs) : null;
+    const chip = worst == null ? '' : `<span class="chip ${remClass(worst)}">${worst >= 1 ? 'Overdue' : worst >= .85 ? 'Due soon' : 'Up to date'}</span>`;
+    const sp = S.specs.find(s => s.id === v.id) ? '<span class="flag">SPEC SHEET</span> ' : '';
+    return `<a class="carcard" href="#car-${esc(v.id)}">${carPic(v)}<div class="nm">${esc(v.name)}</div><div class="meta"><span>${esc(ymm(v)) || 'Details needed'}${v.year ? '' : ' <span class="chip">year?</span>'}</span>${chip}</div><div class="small mute">${sp}${v.mileage ? mi(v.mileage) : 'Mileage not set'}</div></a>`;
+  }).join('') + `<button class="addcar" id="addCar">+ Add a vehicle</button>`;
+  const all = S.reminders.map(r => ({ r, v: veh(r.vehicleId), s: remStatus(r, veh(r.vehicleId)) })).filter(x => x.v && x.s.f != null).sort((a, b) => b.s.f - a.s.f).slice(0, 6);
+  $('#dueList').innerHTML = all.length ? all.map(x => remRow(x.r, x.v, true)).join('') : `<p class="mute">${S.reminders.length ? 'Nothing scheduled yet. Open a vehicle and set when each item was last done.' : 'No reminders yet. Upload a manual and Claude builds the schedule, or open a vehicle and add a typical one.'}</p>`;
+  const rec = [...S.services].sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 6);
+  $('#recentList').innerHTML = rec.length ? rec.map(s => svcRow(s, true)).join('') : '<p class="mute">No work logged yet. Say what you did on the <a href="#log">Log</a> page, or finish a job in hands-free mode and it logs itself.</p>';
+  const yr = String(new Date().getFullYear()), ys = S.services.filter(s => String(s.date).startsWith(yr));
+  const spent = ys.reduce((a, s) => a + (+s.cost || 0), 0), hrs = ys.reduce((a, s) => a + (+s.laborHours || 0), 0), rate = +S.settings.laborRate || 120;
+  $('#figs').innerHTML = [[money(spent), `Spent on parts in ${yr}`], [ys.length, `Jobs done in ${yr}`], [money(hrs * rate), `Shop labor saved (est. at $${rate}/hr)`], [S.sessions.filter(x => x.kind === 'diag').length, 'Diagnostic sessions']].map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute">${esc(l)}</div></div>`).join('');
+  const per = vs.map(v => ({ v, c: S.services.filter(s => s.vehicleId === v.id).reduce((a, s) => a + (+s.cost || 0), 0) })), max = Math.max(1, ...per.map(p => p.c));
+  $('#costBars').innerHTML = per.some(p => p.c) ? per.map(p => `<div class="costbar"><span>${esc(p.v.name)}</span><span><i style="width:${(p.c / max * 100).toFixed(1)}%;background:${okColor(p.v.color)};outline:1px solid var(--line)"></i></span><span>${money(p.c)}</span></div>`).join('') : '<p class="mute small">Appears once jobs with costs are logged.</p>';
+  briefAuto();
+}
+function remRow(r, v, showCar) {
+  const st = remStatus(r, v), f = st.f, cls = remClass(f);
+  const when = [st.dueMi ? mi(st.dueMi) : '', st.dueDate ? st.dueDate.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' or ');
+  const src = r.source?.page ? ` <a href="#manuals" class="cite" data-man="${esc(r.source.manualId)}" data-pg="${esc(r.source.page)}">p.&nbsp;${esc(r.source.page)}</a>` : '';
+  return `<div class="item"><div><b>${esc(r.title)}</b>${src}${showCar ? ` · <a href="#car-${esc(v?.id)}">${esc(v?.name || '')}</a>` : ''}<div class="small mute">${when ? 'Due ' + esc(when) : 'Every ' + esc([r.everyMiles ? (+r.everyMiles).toLocaleString() + ' mi' : '', r.everyMonths ? r.everyMonths + ' months' : ''].filter(Boolean).join(' / '))}${r.lastDate ? ' · last ' + esc(fmtDay(r.lastDate)) : ''}</div></div>
+  <div class="row" style="gap:4px"><span class="chip ${cls}">${remLabel(f)}</span>${showCar ? '' : `<button class="ghost" data-remedit="${esc(r.id)}">Edit</button>`}</div>
+  <div class="bar"><i class="${cls}" style="width:${Math.min(100, Math.max(2, (f ?? 0) * 100))}%"></i></div></div>`;
+}
+export function svcRow(s, showCar, withNotes) {
+  const v = veh(s.vehicleId);
+  return `<div class="item"><div><b>${esc(s.title)}</b>${showCar && v ? ` · <a href="#car-${esc(v.id)}">${esc(v.name)}</a>` : ''}${s.via ? ` <span class="flag">${esc(s.via)}</span>` : ''}<div class="small mute">${esc(fmtDay(s.date))}${s.mileage ? ' · ' + mi(s.mileage) : ''}${s.parts?.length ? ' · ' + esc(s.parts.map(p => p.name).join(', ')) : ''}</div>${s.notes && (!showCar || withNotes) ? `<div class="small">${esc(s.notes)}</div>` : ''}${s.photoIds?.length && !showCar ? `<div class="thumbs">${s.photoIds.map(p => `<img data-blob="${esc(p)}" alt="">`).join('')}</div>` : ''}</div>
+  <div style="text-align:right">${s.cost ? `<b>${money(s.cost)}</b>` : ''}<div><button class="ghost small" data-svcedit="${esc(s.id)}">Edit</button></div></div></div>`;
+}
+
+/* briefing */
+let briefBusy = false, briefLoaded = false;
+async function briefAuto() {
+  if (briefLoaded) return; briefLoaded = true;
+  const b = await db.get('meta', 'briefing');
+  if (b?.text) $('#briefOut').innerHTML = md(b.text) + `<div class="small mute">Briefing from ${esc(fmtDay(b.day))}</div>`;
+  if (ai.hasKey() && b?.day !== today() && S.vehicles.length) runBrief();
+}
+async function runBrief() {
+  const out = $('#briefOut'); if (briefBusy || !needKey(out)) return; briefBusy = true;
+  out.innerHTML = thinking('Claude is looking over the fleet…');
+  const month = new Date().toLocaleString('en-US', { month: 'long' });
+  const fleet = vehicles().map(v => {
+    const due = maintenanceFor(v).filter(m => m.status !== 'ok').map(m => `${m.item}: ${m.status}${m.dueMiles ? ' (due ' + m.dueMiles + ' mi)' : ''}${m.dueDate ? ' (due ' + m.dueDate + ')' : ''}`).join('; ');
+    const last = historyFor(v.id).slice(0, 3).map(h => `${h.date} ${h.title}`).join('; ');
+    const flags = S.sessions.filter(s => s.vehicleId === v.id).slice(-2).map(s => `${s.kind === 'diag' ? 'diagnosis' : 'job'} "${s.title}" ${s.status || ''}`).join('; ');
+    return `- ${v.name} (${ymm(v) || 'model unknown'}, ${v.mileage ? v.mileage + ' mi' : 'mileage unknown'}). Due: ${due || 'nothing flagged'}. Recent work: ${last || 'none logged'}. Sessions: ${flags || 'none'}.`;
+  }).join('\n');
+  try {
+    let text = '';
+    await ai.stream({
+      model: ai.modelFor('quick'), max_tokens: 500,
+      system: `You write a short morning briefing for a home mechanic (an engineer) who keeps the family's cars running. Plain, warm, specific. Markdown: one opening sentence, then 3-5 bullets, most important first. Mention cars by nickname in **bold**. Include one seasonal tip for ${month} (he's in the northern US). If records are sparse, suggest one high-value thing to set up (like uploading a manual). No preamble, under 120 words.`,
+      messages: [{ role: 'user', content: `Today is ${today()}.\nFleet:\n${fleet}` }],
+      onText: t => { text = t; out.innerHTML = md(t); },
+    });
+    await db.put('meta', { id: 'briefing', day: today(), text });
+    out.innerHTML = md(text) + `<div class="small mute">Briefing from ${esc(fmtDay(today()))} · Haiku</div>`;
+  } catch (e) { out.innerHTML = `<span class="mute">${esc(aiErrText(e))}</span>`; }
+  briefBusy = false;
+}
+
+/* ---------- car page ---------- */
+let carFormFor = null, carTab = 'overview';
+onEnter.car = () => { carFormFor = null; setCarTab('overview'); $('#fcOut').textContent = "Claude reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up."; };
+function setCarTab(t) { carTab = t; $$('#carTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $$('#v-car [data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); }
+function renderCar() {
+  const v = veh(cur.arg);
+  if (!v) { $('#carName').textContent = S.ready ? 'Vehicle not found' : 'Loading…'; $('#carPic').innerHTML = ''; return; }
+  $('#carPic').innerHTML = carPic(v);
+  $('#carName').textContent = v.name; $('#carYmm').textContent = ymm(v) || 'Add the year, make and model under Profile';
+  const kv = [['Mileage', v.mileage ? mi(v.mileage) + (v.mileageDate ? ' (' + fmtDay(v.mileageDate) + ')' : '') : ''], ['Engine', v.engine], ['VIN', v.vin], ['Tires', v.tire], ['Oil', v.oil]].filter(x => x[1]);
+  $('#carKv').innerHTML = kv.map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join('');
+  const rs = S.reminders.filter(r => r.vehicleId === v.id).sort((a, b) => String(a.title).localeCompare(b.title));
+  $('#carRem').innerHTML = rs.length ? rs.map(r => remRow(r, v)).join('') : '<p class="mute">No schedule yet. Upload the owner\'s manual and Claude builds it, or add a typical one.</p>';
+  $('#remStd').hidden = rs.length > 0;
+  const hs = S.services.filter(s => s.vehicleId === v.id).sort((a, b) => String(b.date).localeCompare(a.date));
+  $('#carHist').innerHTML = hs.length ? hs.map(s => svcRow(s)).join('') : '<p class="mute">No work logged for ' + esc(v.name) + ' yet.</p>';
+  const ms = S.manuals.filter(m => m.vehicleId === v.id), ls = S.logs.filter(l => l.vehicleId === v.id), ss = S.sessions.filter(s => s.vehicleId === v.id);
+  $('#carDocs').innerHTML = (ms.map(m => `<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">Manual${m.pages ? ' · ' + m.pages + ' pages' : ''}</div></div><button class="ghost" data-openman="${esc(m.id)}">Open</button></div>`).join('')
+    + ls.map(l => `<div class="item"><div><b>${esc(l.name)}</b><div class="small mute">${l.source === 'obd' ? 'Live OBD recording' : 'FORScan log'} · ${esc(fmtDay(l.date))}</div></div><button class="ghost" data-openlog="${esc(l.id)}">Plot</button></div>`).join('')
+    + ss.map(s => `<div class="item"><div><b>${esc(s.title)}</b><div class="small mute">${s.kind === 'diag' ? 'Diagnostic session' : 'Job plan'} · ${esc(fmtDay(s.date))}${s.status ? ' · ' + esc(s.status) : ''}</div></div><button class="ghost" data-opensess="${esc(s.id)}">Open</button></div>`).join('')) || '<p class="mute">No manuals, logs or sessions yet.</p>';
+  renderSpecs(v);
+  if (carFormFor !== v.id) {
+    carFormFor = v.id; for (const k of ['name', 'year', 'make', 'model', 'trim', 'engine', 'cyl', 'vin', 'mileage', 'body', 'tire', 'oil', 'notes']) $('#cf-' + k).value = v[k] ?? '';
+    $('#cf-color').value = okColor(v.color).length === 7 ? okColor(v.color) : '#8a8f94'; vinCheck();
+  }
+}
+function renderSpecs(v) {
+  const sp = S.specs.find(s => s.id === v.id), man = sp && S.manuals.find(m => m.id === sp.manualId);
+  $('#specSrc').textContent = sp ? (man ? `Built by Claude from "${man.title}" on ${fmtDay(sp.built)}. Tap a page number to see the source.` : 'Added by hand or from photos.') : '';
+  if (!sp || !Object.values(sp.groups || {}).some(a => a?.length)) {
+    $('#specOut').innerHTML = `<div class="card" style="grid-column:1/-1"><b>No spec sheet yet.</b><p class="small mute">Upload ${esc(v.name)}'s owner's manual on the <a href="#manuals">Manuals</a> page and Claude reads it and fills this in: fluids and capacities, tire pressures, bulbs, fuses and the maintenance schedule, each linked to its page.</p></div>`; return;
+  }
+  const cite = it => it.page && sp.manualId ? `<a href="#manuals" class="cite" data-man="${esc(sp.manualId)}" data-pg="${esc(it.page)}">p.&nbsp;${esc(it.page)}</a>` : '';
+  $('#specOut').innerHTML = Object.entries(sp.groups).filter(([, a]) => a?.length).map(([g, items]) => `<div class="card"><h4>${esc(g)}</h4><div class="list">${items.map(it => `<div class="item"><div><span class="small mute">${esc(it.name)}</span><div><b>${esc(it.value)}</b></div>${it.note ? `<div class="small mute">${esc(it.note)}</div>` : ''}</div><div>${cite(it)}</div></div>`).join('')}</div></div>`).join('');
+}
+function vinCheck() {
+  const s = $('#cf-vin').value.trim(), out = $('#vinOut'); if (!s) { out.textContent = ''; return; }
+  const r = decodeVin(s);
+  out.innerHTML = r.errors.length ? `<span style="color:var(--red)">${esc(r.errors.join(' '))}</span>` : `<span style="color:var(--ok)">Valid VIN</span> · ${esc([r.year, r.make || r.maker, r.plant ? 'built in ' + r.plant : '', 'serial ' + r.serial].filter(Boolean).join(' · '))}`;
+}
+async function saveCar(e) {
+  e.preventDefault(); const v = veh(cur.arg); if (!v) return;
+  const d = {}; for (const k of ['name', 'year', 'make', 'model', 'trim', 'engine', 'cyl', 'vin', 'body', 'tire', 'oil', 'notes', 'color']) d[k] = $('#cf-' + k).value.trim();
+  d.vin = d.vin.toUpperCase(); d.year = d.year ? (num(d.year) || d.year) : ''; d.cyl = num(d.cyl) || '';
+  if (d.vin && !d.year) { const r = decodeVin(d.vin); if (r.valid) d.year = r.year; }
+  const m = num($('#cf-mileage').value); if (m !== (v.mileage ?? null)) { d.mileage = m; d.mileageDate = today(); }
+  await db.update('vehicles', v.id, d); carFormFor = null; toast('Profile saved');
+}
+const STD = [['Oil and filter change', 5000, 6], ['Tire rotation', 7500, 6], ['Engine air filter', 30000, 36], ['Cabin air filter', 20000, 24], ['Brake fluid flush', null, 36], ['Coolant replacement', 100000, 72], ['Spark plugs', 100000, null], ['Wiper blades', null, 12], ['Battery test', null, 12]];
+function remDialog(r, vid) {
+  r = r || {};
+  openDlg(r.id ? 'Edit reminder' : 'New reminder',
+    fld('title', 'Item', r.title, 'text', 'style="grid-column:1/-1"') + fld('everyMiles', 'Every (miles)', r.everyMiles ?? '') + fld('everyMonths', 'Every (months)', r.everyMonths ?? '') + fld('lastDate', 'Last done', r.lastDate || '', 'date') + fld('lastMiles', 'At mileage', r.lastMiles ?? '') + (r.id ? '<button type="button" class="ghost" id="remDelB" style="grid-column:1/-1;justify-self:start">Delete reminder</button>' : ''),
+    async fd => { if (!fd.title.trim()) return false; await db.put('reminders', { ...r, id: r.id || uid(), vehicleId: r.vehicleId || vid, title: fd.title.trim(), everyMiles: num(fd.everyMiles), everyMonths: num(fd.everyMonths), lastDate: fd.lastDate || null, lastMiles: num(fd.lastMiles) }); });
+  $('#remDelB')?.addEventListener('click', async () => { await db.del('reminders', r.id); $('#dlg').close(); });
+}
+async function forecast() {
+  const v = veh(cur.arg), out = $('#fcOut'); if (!v || !needKey(out)) return;
+  out.innerHTML = thinking('Claude is reviewing ' + v.name + '…'); $('#fcGo').disabled = true;
+  try {
+    const r = await ai.extract({
+      system: 'You are a seasoned mechanic planning upcoming maintenance for a home mechanic (an engineer with a modest set of tools).',
+      content: `Today is ${today()}.\nVehicle: ${vehLine(v)}\nReminders: ${JSON.stringify(maintenanceFor(v))}\nSpec sheet:\n${specsText(v.id) || 'none'}\nService history, newest first: ${JSON.stringify(historyFor(v.id).slice(0, 30))}\n\nUsing typical intervals, known weak points for this model and age, and the history, list what's coming up (max 7 items). If the year is unknown, say so in "watch" and keep advice general. Don't repeat work done recently.`,
+      name: 'forecast', description: 'Upcoming maintenance forecast',
+      schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, when: { type: 'string', description: 'e.g. "~92,000 mi" or "spring 2027"' }, why: { type: 'string' }, priority: { type: 'string', enum: ['now', 'soon', 'later'] } }, required: ['item', 'when', 'why', 'priority'] } }, watch: { type: 'string', description: 'One known failure point for this model/year to keep an eye on' } }, required: ['items'] },
+    });
+    out.innerHTML = (r.items || []).map(x => `<div class="fc"><span class="chip ${x.priority === 'now' ? 'bad' : x.priority === 'soon' ? 'warn' : ''}">${esc(x.priority || '')}</span><div><b>${esc(x.item)}</b> <span class="mute">${esc(x.when)}</span><div class="small">${esc(x.why)}</div></div></div>`).join('') + (r.watch ? `<p class="small"><b>Watch:</b> ${esc(r.watch)}</p>` : '') + '<p class="small mute">AI estimate. Check intervals against the owner\'s manual.</p>';
+  } catch (e) { out.textContent = aiErrText(e); }
+  $('#fcGo').disabled = false;
+}
+
+/* ---------- log ---------- */
+let editingId = null, editingPhotos = [], remChecked = new Set();
+onEnter.log = () => { if (!$('#lf-date').value) $('#lf-date').value = today(); syncRemChecks(); };
+function renderLog() {
+  const q = $('#logQ').value.trim().toLowerCase(), fv = $('#logV').value;
+  let rows = [...S.services].sort((a, b) => String(b.date).localeCompare(a.date));
+  if (fv) rows = rows.filter(s => s.vehicleId === fv);
+  if (q) rows = rows.filter(s => [s.title, s.notes, s.category, ...(s.parts || []).flatMap(p => [p.name, p.pn]), veh(s.vehicleId)?.name].join(' ').toLowerCase().includes(q));
+  $('#logCount').textContent = rows.length + ' entr' + (rows.length == 1 ? 'y' : 'ies') + (rows.length ? ' · ' + money(rows.reduce((a, s) => a + (+s.cost || 0), 0)) : '');
+  $('#logList').innerHTML = rows.length ? rows.map(s => svcRow(s, true, true)).join('') : `<p class="mute">${S.services.length ? 'Nothing matches.' : 'Nothing logged yet. Entries appear here as you add them.'}</p>`;
+  if (document.activeElement?.id !== 'lf-vehicle') syncRemChecks();
+}
+function syncRemChecks() {
+  const vid = $('#lf-vehicle').value, v = veh(vid);
+  $$('#lf-rems input').forEach(i => i.checked ? remChecked.add(i.value) : remChecked.delete(i.value));
+  const rs = S.reminders.filter(r => r.vehicleId === vid);
+  $('#lf-rems').innerHTML = rs.length ? '<div class="small mute" style="font-weight:600">This job takes care of:</div>' + rs.map(r => `<label><input type="checkbox" value="${esc(r.id)}"${remChecked.has(r.id) ? ' checked' : ''}>${esc(r.title)}</label>`).join('') : '';
+  if (v && !$('#lf-mileage').value && !editingId && v.mileage) $('#lf-mileage').placeholder = 'Last: ' + Math.round(v.mileage).toLocaleString();
+}
+function clearLogForm() { editingId = null; editingPhotos = []; $('#logForm').reset(); $('#lf-date').value = today(); $('#lf-thumbs').innerHTML = ''; $('#logHead').textContent = 'Log a job'; $('#lfDel').hidden = true; remChecked.clear(); syncRemChecks(); }
+export function editService(id) {
+  const s = S.services.find(x => x.id === id); if (!s) return; location.hash = 'log';
+  editingId = id; editingPhotos = [...(s.photoIds || [])];
+  $('#lf-vehicle').value = s.vehicleId || ''; $('#lf-date').value = s.date || ''; $('#lf-mileage').value = s.mileage ?? ''; $('#lf-cat').value = s.category || 'Maintenance';
+  $('#lf-title').value = s.title || ''; $('#lf-parts').value = partsText(s.parts); $('#lf-cost').value = s.cost ?? ''; $('#lf-hours').value = s.laborHours ?? ''; $('#lf-notes').value = s.notes || '';
+  $('#lf-thumbs').innerHTML = editingPhotos.map(p => `<img data-blob="${esc(p)}" alt="">`).join('');
+  $('#logHead').textContent = 'Edit entry'; $('#lfDel').hidden = false; remChecked.clear(); syncRemChecks(); window.scrollTo(0, 0);
+}
+/** Save a service entry (used by the form, job mode, workbench and snap). Updates mileage and completes reminders. */
+export async function saveService(e, reminderIds = []) {
+  const v = veh(e.vehicleId); const rec = await db.put('services', { created: Date.now(), ...e, updated: Date.now() });
+  if (v && e.mileage && (v.mileage == null || e.mileage > v.mileage)) await db.update('vehicles', v.id, { mileage: e.mileage, mileageDate: e.date });
+  for (const id of reminderIds) { const r = S.reminders.find(x => x.id === id); if (r) await db.put('reminders', { ...r, lastDate: e.date, lastMiles: e.mileage ?? r.lastMiles }); }
+  return rec;
+}
+async function submitLog(ev) {
+  ev.preventDefault(); const btn = $('#lfSave'); btn.disabled = true;
+  try {
+    const photos = [...editingPhotos];
+    for (const f of $('#lf-photos').files) photos.push(await db.putBlob(await shrinkImage(f, 1600), f.name));
+    const parts = parseParts($('#lf-parts').value), vid = $('#lf-vehicle').value;
+    const cost = num($('#lf-cost').value) ?? (parts.reduce((a, p) => a + (p.cost || 0), 0) || null);
+    const old = editingId && S.services.find(x => x.id === editingId);
+    await saveService({ ...(old || {}), id: editingId || uid(), vehicleId: vid, date: $('#lf-date').value, mileage: num($('#lf-mileage').value), category: $('#lf-cat').value, title: $('#lf-title').value.trim(), parts, cost, laborHours: num($('#lf-hours').value), notes: $('#lf-notes').value.trim(), photoIds: photos }, $$('#lf-rems input:checked').map(i => i.value));
+    toast(editingId ? 'Entry updated' : 'Saved to ' + (veh(vid)?.name || 'the log')); clearLogForm(); $('#qfText').value = ''; $('#qfMsg').textContent = '';
+  } catch (err) { toast(err.message || 'Could not save'); }
+  btn.disabled = false;
+}
+async function quickFill() {
+  const txt = $('#qfText').value.trim(), files = [...$('#qfPhoto').files];
+  if (!txt && !files.length) return toast('Describe the job or add a receipt photo first.');
+  if (!needKey()) return;
+  $('#qfGo').disabled = true; $('#qfMsg').innerHTML = thinking('Claude is filling in the form…');
+  const vl = vehicles().map(vehLine).join('\n'), rl = S.reminders.map(r => `${r.id} | ${r.vehicleId} | ${r.title}`).join('\n');
+  try {
+    const content = [];
+    for (const f of files.slice(0, 3)) content.push(await ai.imageBlock(await shrinkImage(f)));
+    content.push({ type: 'text', text: `Turn a home mechanic's description of a job${files.length ? ' and the attached receipt/invoice photo' : ''} into a service log entry. Today is ${today()}.\nVehicles:\n${vl}\nMaintenance reminders (id | vehicle id | item):\n${rl || 'none'}\nDescription: """${txt || '(none, use the photo)'}"""\nUse null when unknown and never invent numbers. Match the vehicle by nickname or model. Relative dates like "yesterday" are relative to today. Notes: clean, specific, past tense; keep torque specs, readings and observations he mentioned.` });
+    const r = await ai.extract({ content, name: 'log_entry', description: 'A service log entry', schema: LOG_SCHEMA });
+    fillLogForm(r); $('#qfMsg').textContent = 'Done. Check the fields, then save.'; $('#qfPhoto').value = '';
+  } catch (e) { $('#qfMsg').textContent = aiErrText(e); }
+  $('#qfGo').disabled = false;
+}
+export const LOG_SCHEMA = { type: 'object', properties: { vehicleId: { type: ['string', 'null'] }, date: { type: ['string', 'null'], description: 'YYYY-MM-DD' }, mileage: { type: ['number', 'null'] }, title: { type: 'string' }, category: { type: 'string', enum: ['Maintenance', 'Repair', 'Diagnosis', 'Upgrade', 'Inspection'] }, parts: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, pn: { type: 'string' }, cost: { type: ['number', 'null'] } }, required: ['name'] } }, cost: { type: ['number', 'null'] }, laborHours: { type: ['number', 'null'] }, notes: { type: 'string' }, reminderIds: { type: 'array', items: { type: 'string' } } }, required: ['title', 'category'] };
+export function fillLogForm(r) {
+  if (r.vehicleId && veh(r.vehicleId)) $('#lf-vehicle').value = r.vehicleId;
+  if (r.date) $('#lf-date').value = r.date; if (r.mileage != null) $('#lf-mileage').value = r.mileage; if (r.category) $('#lf-cat').value = r.category; if (r.title) $('#lf-title').value = r.title;
+  if (Array.isArray(r.parts)) $('#lf-parts').value = partsText(r.parts); if (r.cost != null) $('#lf-cost').value = r.cost; if (r.laborHours != null) $('#lf-hours').value = r.laborHours; if (r.notes) $('#lf-notes').value = r.notes;
+  remChecked = new Set(Array.isArray(r.reminderIds) ? r.reminderIds.map(String) : []); syncRemChecks();
+}
+function buildCsv() {
+  const rows = [['Date', 'Vehicle', 'Mileage', 'Work', 'Type', 'Parts', 'Cost', 'Hours', 'Notes']];
+  for (const s of [...S.services].sort((a, b) => String(a.date).localeCompare(b.date))) rows.push([s.date, veh(s.vehicleId)?.name || '', s.mileage ?? '', s.title, s.category || '', (s.parts || []).map(p => [p.name, p.pn, p.cost].filter(x => x != null && x !== '').join(' ')).join('; '), s.cost ?? '', s.laborHours ?? '', s.notes || '']);
+  return rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+function buildReport(vid) {
+  const vs = vid ? [veh(vid)] : vehicles();
+  const body = vs.filter(Boolean).map(v => { const hs = historyFor(v.id); return `<h2>${esc(v.name)}: ${esc(ymm(v))}</h2><p>${v.vin ? 'VIN ' + esc(v.vin) + ' · ' : ''}${v.mileage ? esc(mi(v.mileage)) : ''}</p><table><tr><th>Date</th><th>Mileage</th><th>Work</th><th>Parts</th><th>Cost</th></tr>${hs.map(h => `<tr><td>${esc(h.date)}</td><td>${h.mileage != null ? esc(Math.round(h.mileage).toLocaleString()) : ''}</td><td>${esc(h.title)}${h.notes ? `<br><small>${esc(h.notes)}</small>` : ''}</td><td>${esc(h.parts)}</td><td>${h.cost != null ? esc(money(h.cost)) : ''}</td></tr>`).join('') || '<tr><td colspan="5">No entries</td></tr>'}</table>`; }).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Service history</title><style>body{font:14px/1.45 system-ui,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;color:#111}h1{font-size:28px}h2{margin-top:30px;border-bottom:3px solid #c8231b}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}small{color:#555}</style></head><body><h1>Service history: ${esc(garageName())}</h1><p>Prepared ${esc(fmtDay(today()))}. Print or save as PDF from your browser.</p>${body}</body></html>`;
+}
+
+/* ---------- tools ---------- */
+function renderTools() {
+  const row = t => `<div class="item"><div><b>${esc(t.name)}</b>${t.notes ? `<div class="small mute">${esc(t.notes)}</div>` : ''}</div><div class="row" style="gap:2px">${t.kind === 'want' ? `<button class="ghost" data-got="${esc(t.id)}">Got it</button>` : ''}<button class="ghost" data-tdel="${esc(t.id)}" aria-label="Remove ${esc(t.name)}">Remove</button></div></div>`;
+  const own = S.tools.filter(t => t.kind !== 'want').sort((a, b) => String(a.name).localeCompare(b.name)), want = S.tools.filter(t => t.kind === 'want');
+  $('#toolOwn').innerHTML = own.map(row).join('') || '<p class="mute">List the tools on hand: multimeter, torque wrench, OBD-II adapter, jack stands…</p>';
+  $('#toolWant').innerHTML = want.map(row).join('') || '<p class="mute">Tools you\'d like. The workbench and job planner add suggestions here when a job calls for one.</p>';
+}
+async function toolPhoto(e) {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !needKey()) return;
+  $('#toolMsg').innerHTML = thinking('Claude is looking through the toolbox…');
+  try {
+    const r = await ai.extract({ content: [await ai.imageBlock(await shrinkImage(f)), { type: 'text', text: `List the distinct automotive tools visible in this photo, using common names a mechanic would use (e.g. "3/8in drive ratchet", "Torque wrench (click type)", "Digital multimeter"). Group obvious sets (a socket set is one entry). Skip anything already in this list: ${S.tools.map(t => t.name).join(', ') || 'none'}.` }], name: 'tools_seen', schema: { type: 'object', properties: { tools: { type: 'array', items: { type: 'string' } } }, required: ['tools'] } });
+    for (const name of r.tools || []) await db.put('tools', { id: uid(), name, kind: 'own', notes: 'Added from a photo' });
+    $('#toolMsg').textContent = (r.tools || []).length ? `Added ${r.tools.length}: ${r.tools.join(', ')}` : 'No new tools spotted.';
+  } catch (err) { $('#toolMsg').textContent = aiErrText(err); }
+}
+
+/* ---------- settings ---------- */
+let setFilled = false;
+async function renderSettings() {
+  const k = ai.getKey(); $('#keyIn').placeholder = k ? 'Key saved: sk-ant-…' + k.slice(-4) : 'sk-ant-...';
+  const sel = $('#modelSel'); if (!sel.options.length) sel.innerHTML = Object.entries(ai.MODELS).map(([id, m]) => `<option value="${id}">${esc(m.label)} · $${m.in}/$${m.out} per M tokens</option>`).join(''); sel.value = ai.defaultModel();
+  const u = ai.usage();
+  $('#usage').innerHTML = [[money2(u.cost), 'Estimated spend'], [u.calls, 'AI requests'], [Math.round(u.inTok / 1000) + 'k', 'Tokens read'], [Math.round(u.outTok / 1000) + 'k', 'Tokens written']].map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute small">${esc(l)}</div></div>`).join('') + `<p class="small mute" style="grid-column:1/-1;margin:0">${u.since ? 'Since ' + esc(fmtDay(u.since.slice(0, 10))) + '. ' : ''}An estimate from token counts at list prices; your Anthropic Console shows the real bill.</p>`;
+  if (!setFilled && S.ready) { setFilled = true; const s = S.settings; $('#sf-name').value = s.garageName || ''; $('#sf-title').value = s.giftTitle || ''; $('#sf-msg').value = s.giftMessage || ''; $('#sf-from').value = s.giftFrom || ''; $('#sf-rate').value = s.laborRate || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; }
+  const vs = $('#voiceSel');
+  if (canSpeak && vs.options.length <= 1) { const voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); vs.innerHTML = '<option value="">Default voice</option>' + voices.map(v => `<option>${esc(v.name)}</option>`).join(''); vs.value = localStorage.getItem('garage-voice') || ''; }
+  $('#voiceInfo').textContent = [canSpeak ? 'Read-aloud works in this browser.' : 'Read-aloud is not supported in this browser.', canDictate ? 'Dictation works in this browser.' : 'Voice dictation is not supported in this browser (Chrome, Edge and Safari support it).'].join(' ');
+  const si = await db.storageInfo(); $('#storeInfo').textContent = `Using ${(si.usage / 1048576).toFixed(1)} MB on this device${si.quota ? ' of ' + Math.round(si.quota / 1048576).toLocaleString() + ' MB available' : ''}. ${si.persisted ? 'Storage is marked persistent, so the browser will not clear it.' : 'The browser has not marked storage persistent yet; install the app to the home screen to protect it.'}`;
+}
+function applyTheme() { const t = localStorage.getItem('garage-theme'); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
+
+/* ---------- about / welcome ---------- */
+function renderAbout() {
+  const s = S.settings; $('#lTitle').textContent = s.giftTitle || 'About this garage'; $('#lMsg').textContent = s.giftMessage || ''; $('#lFrom').textContent = s.giftFrom ? '— ' + s.giftFrom : '';
+  const k = ai.hasKey();
+  const L = [['Manual intelligence', 'Reads an owner\'s manual PDF and builds the car\'s spec sheet and maintenance schedule, every fact linked to its page.', k],
+    ['Shop assistant', 'Searches the manuals and cites the page, reads service history, maintenance status and the tool list, and looks at photos.', k],
+    ['Diagnostic workbench', 'Runs one test at a time with your tools; the ranked list of causes shifts as results come in.', k],
+    ['Hands-free job mode', 'Plans the job, reads each step aloud and answers spoken questions. Finishing writes the log entry.', k && canSpeak],
+    ['Live OBD co-pilot', 'Watches live engine data and calls out anomalies in plain English. Reads and explains trouble codes.', true],
+    ['Engine sound analyzer', 'Spectrogram and engine-order analysis of a recording; Claude interprets the peaks.', true],
+    ['Snap and identify', 'A photo of a part, leak, warning light, tire, receipt or VIN plate gets identified and filed.', k],
+    ['FORScan analysis', 'Plots logs, runs offline checks, and Claude reads the whole log, zooms to findings and judges before/after repairs.', true],
+    ['Garage briefing', 'A short daily summary across the fleet.', k]];
+  $('#aiList').innerHTML = L.map(([t, d, on]) => `<div class="item"><div><b>${t}</b><div class="small mute">${d}</div></div><span class="chip ${on ? 'ok' : ''}">${on ? 'On' : 'Needs key'}</span></div>`).join('');
+}
+function maybeWelcome() {
+  const s = S.settings; if (!s.giftMessage) return; let seen = false; try { seen = localStorage.getItem('garage-welcomed') === '1'; } catch { }
+  if (seen || /[?&]nowelcome/.test(location.search)) return;
+  $('#wTitle').textContent = s.giftTitle || ''; $('#wMsg').textContent = s.giftMessage; $('#wFrom').textContent = s.giftFrom ? '— ' + s.giftFrom : ''; $('#welcome').hidden = false;
+}
+
+/* ---------- events ---------- */
+function bind() {
+  initDlg(); initMics();
+  $('#carTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setCarTab(b.dataset.tab); });
+  $('#carForm').addEventListener('submit', saveCar);
+  $('#cf-vin').addEventListener('input', vinCheck);
+  $('#cf-photo').addEventListener('change', async e => { const f = e.target.files[0], v = veh(cur.arg); if (!f || !v) return; const id = await db.putBlob(await shrinkImage(f, 1600), f.name); await db.update('vehicles', v.id, { photoId: id }); toast('Photo saved'); e.target.value = ''; });
+  let delArm = 0;
+  $('#carDel').onclick = async () => { const v = veh(cur.arg); if (!v) return; if (Date.now() - delArm > 4000) { delArm = Date.now(); $('#carDel').textContent = 'Tap again to delete ' + v.name; setTimeout(() => $('#carDel').textContent = 'Delete vehicle', 4000); return; } await db.del('vehicles', v.id); location.hash = 'garage'; toast(v.name + ' removed. Its log entries are kept.'); };
+  $('#carLog').onclick = () => { location.hash = 'log'; clearLogForm(); $('#lf-vehicle').value = cur.arg || ''; syncRemChecks(); };
+  $('#carAsk').onclick = () => { const id = cur.arg; location.hash = 'ask'; $('#askV').value = id || ''; $('#askIn').focus(); };
+  $('#carDiag').onclick = () => { const id = cur.arg; location.hash = 'diagnose'; $('#wbV').value = id || ''; };
+  $('#remAdd').onclick = () => remDialog(null, cur.arg);
+  $('#remStd').onclick = async () => { for (const [t, m, mo] of STD) await db.put('reminders', { id: uid(), vehicleId: cur.arg, title: t, everyMiles: m, everyMonths: mo, lastDate: null, lastMiles: null }); toast('Typical schedule added. Tap Edit to set when each was last done.'); };
+  $('#fcGo').onclick = forecast;
+  $('#specBuild').onclick = () => { const v = veh(cur.arg); const m = S.manuals.find(x => x.vehicleId === v?.id && x.indexed); if (!m) { toast('Upload an owner\'s manual for ' + (v?.name || 'this car') + ' first.'); location.hash = 'manuals'; return; } manuals.buildSpecs(m.id, $('#specOut')); };
+  $('#specAdd').onclick = () => openDlg('Add a spec', fld('group', 'Group (e.g. Fluids)', 'Fluids') + fld('name', 'Item', '') + fld('value', 'Value', '', 'text', 'style="grid-column:1/-1"'), async fd => { if (!fd.name.trim() || !fd.value.trim()) return false; await addSpec(cur.arg, fd.group.trim() || 'Other', { name: fd.name.trim(), value: fd.value.trim() }); });
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-remedit],[data-svcedit],[data-openman],[data-openlog],[data-opensess],#addCar,.cite'); if (!t) return;
+    if (t.dataset.remedit) { const r = S.reminders.find(x => x.id === t.dataset.remedit); r && remDialog(r); }
+    else if (t.dataset.svcedit) editService(t.dataset.svcedit);
+    else if (t.dataset.openman) { location.hash = 'manuals'; manuals.openManual(t.dataset.openman, 1); }
+    else if (t.dataset.openlog) { location.hash = 'forscan'; forscan.loadSaved(t.dataset.openlog); }
+    else if (t.dataset.opensess) { const s = S.sessions.find(x => x.id === t.dataset.opensess); if (s?.kind === 'diag') { location.hash = 'diagnose'; workbench.open(s.id); } else if (s) { location.hash = 'job'; job.open(s.id); } }
+    else if (t.id === 'addCar') openDlg('Add a vehicle', fld('name', 'Nickname', '', 'text', 'style="grid-column:1/-1"') + fld('year', 'Year') + fld('make', 'Make', 'Ford') + fld('model', 'Model', '', 'text', 'style="grid-column:1/-1"'), async fd => { if (!fd.name.trim()) return false; await db.put('vehicles', { id: uid(), name: fd.name.trim(), year: num(fd.year) || '', make: fd.make.trim(), model: fd.model.trim(), order: S.vehicles.length }); }, 'Add');
+    else if (t.classList.contains('cite')) { e.preventDefault(); const m = S.manuals.find(x => x.id === t.dataset.man); if (m) { $$('dialog[open]').forEach(d => d.close()); location.hash = 'manuals'; manuals.openManual(m.id, +t.dataset.pg); } else toast('That manual is no longer here.'); }
+  });
+  $('#briefGo').onclick = runBrief;
+  $('#gSnap').onclick = () => snap.openSnap();
+  // log
+  $('#logQ').addEventListener('input', renderLog); $('#logV').addEventListener('change', renderLog);
+  $('#lf-vehicle').addEventListener('change', () => { remChecked.clear(); syncRemChecks(); });
+  $('#lf-parts').addEventListener('change', () => { const sum = parseParts($('#lf-parts').value).reduce((a, p) => a + (p.cost || 0), 0); if (sum && !$('#lf-cost').value) $('#lf-cost').value = sum.toFixed(2); });
+  $('#logForm').addEventListener('submit', submitLog);
+  $('#lfClear').onclick = clearLogForm;
+  let lfDelArm = 0;
+  $('#lfDel').onclick = async () => { if (!editingId) return; if (Date.now() - lfDelArm > 4000) { lfDelArm = Date.now(); $('#lfDel').textContent = 'Tap again to delete'; setTimeout(() => $('#lfDel').textContent = 'Delete entry', 4000); return; } await db.del('services', editingId); clearLogForm(); toast('Entry deleted'); };
+  $('#qfPhoto').addEventListener('change', e => $('#qfMsg').textContent = e.target.files.length ? 'Receipt photo attached' : '');
+  $('#qfGo').onclick = quickFill;
+  $('#expCsv').onclick = () => download('service-log-' + today() + '.csv', buildCsv(), 'text/csv');
+  $('#expRep').onclick = () => download('service-history-' + today() + '.html', buildReport($('#logV').value), 'text/html');
+  // tools
+  $('#toolForm').addEventListener('submit', async e => { e.preventDefault(); const n = $('#tf-name').value.trim(); if (!n) return; for (const name of n.split(/\s*[,;]\s*/).filter(Boolean)) await db.put('tools', { id: uid(), name, kind: $('#tf-kind').value }); $('#tf-name').value = ''; });
+  $('#v-tools').addEventListener('click', async e => { const g = e.target.closest('[data-got]'), d = e.target.closest('[data-tdel]'); if (g) await db.update('tools', g.dataset.got, { kind: 'own' }); if (d) await db.del('tools', d.dataset.tdel); });
+  $('#toolPhoto').addEventListener('change', toolPhoto);
+  // settings
+  $('#keySave').onclick = () => { const k = $('#keyIn').value.trim(); if (!k) return toast('Paste the key first.'); if (!/^sk-ant-/.test(k)) $('#keyMsg').textContent = 'That does not look like an Anthropic key (they start with sk-ant-), but it was saved anyway.'; else $('#keyMsg').textContent = 'Key saved in this browser.'; ai.setKey(k); $('#keyIn').value = ''; render(); };
+  $('#keyDel').onclick = () => { ai.setKey(null); $('#keyMsg').textContent = 'Key removed from this browser.'; render(); };
+  $('#keyTest').onclick = async () => { if (!needKey($('#keyMsg'))) return; $('#keyMsg').innerHTML = thinking('Asking Claude to say hello…'); try { let t = ''; await ai.stream({ model: ai.modelFor('quick'), max_tokens: 40, messages: [{ role: 'user', content: 'Reply with a five-word greeting for a home mechanic.' }], onText: x => t = x }); $('#keyMsg').textContent = 'It works. Claude says: ' + t; } catch (e) { $('#keyMsg').textContent = aiErrText(e); } renderSettings(); };
+  $('#modelSel').onchange = e => ai.setDefaultModel(e.target.value);
+  $('#usageReset').onclick = () => { ai.resetUsage(); renderSettings(); };
+  $('#themeSel').onchange = e => { e.target.value ? localStorage.setItem('garage-theme', e.target.value) : localStorage.removeItem('garage-theme'); applyTheme(); forscan.redraw?.(); };
+  $('#voiceSel').onchange = e => { localStorage.setItem('garage-voice', e.target.value); pickVoice(e.target.value); };
+  $('#bkExport').onclick = async () => { $('#bkMsg').innerHTML = thinking('Packing up…'); try { const s = await db.exportBackup(p => $('#bkMsg').innerHTML = thinking('Packing files ' + Math.round(p * 100) + '%')); download('garage-backup-' + today() + '.json', s, 'application/json'); $('#bkMsg').textContent = `Backup downloaded (${(s.length / 1048576).toFixed(1)} MB). Keep it somewhere safe, like email or a cloud drive.`; } catch (e) { $('#bkMsg').textContent = 'Backup failed: ' + e.message; } };
+  $('#bkImport').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (!confirm('Restoring replaces everything on this device with the backup. Continue?')) return; $('#bkMsg').innerHTML = thinking('Restoring…'); try { const r = await db.importBackup(await f.text()); $('#bkMsg').textContent = `Restored ${r.vehicles} vehicles, ${r.services} log entries, ${r.manuals} manuals and ${r.blobs} files.`; setFilled = false; render(); } catch (err) { $('#bkMsg').textContent = err.message; } });
+  $('#setForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', garageName: $('#sf-name').value.trim(), giftTitle: $('#sf-title').value.trim(), giftMessage: $('#sf-msg').value.trim(), giftFrom: $('#sf-from').value.trim(), laborRate: num($('#sf-rate').value) || 120 }); toast('Saved'); });
+  $('#wGo').onclick = () => { $('#welcome').hidden = true; try { localStorage.setItem('garage-welcomed', '1'); } catch { } };
+  $('#fab').onclick = () => snap.openSnap();
+}
+
+/** Add one spec item to a vehicle's spec sheet (used by snap and the dialog). */
+export async function addSpec(vid, group, item) {
+  const sp = S.specs.find(s => s.id === vid) || { id: vid, groups: {}, built: today() };
+  const g = sp.groups[group] ||= []; const i = g.findIndex(x => x.name.toLowerCase() === item.name.toLowerCase()); i >= 0 ? g[i] = item : g.push(item);
+  await db.put('specs', sp);
+}
+
+async function start() {
+  applyTheme(); if (canSpeak) { speechSynthesis.onvoiceschanged = () => pickVoice(localStorage.getItem('garage-voice') || ''); pickVoice(localStorage.getItem('garage-voice') || ''); }
+  hydrate.observe(document.body, { childList: true, subtree: true });
+  bind();
+  for (const m of [ask, manuals, forscan, live, workbench, job, sound, snap]) m.init?.();
+  try { await db.openDb(); await db.load(); await seed(); }
+  catch (e) { status('Could not open storage on this device: ' + (e.message || e) + '. Private browsing can block it.'); console.warn(e); }
+  navigator.storage?.persist?.().catch(() => { });
+  db.onChange(() => render()); ai.onAiChange(() => { if (cur.v === 'settings') renderSettings(); refreshAi(); });
+  addEventListener('hashchange', route);
+  route(); maybeWelcome();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  window.__garage = { db, S, ai, ready: true };
+}
+start();

@@ -1,2 +1,435 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Garage</title></head>
-<body style="font:18px system-ui;padding:24px"><h1>Garage app</h1><p>Under construction. Check back soon.</p></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dad's Garage</title>
+<meta name="description" content="A garage app for a home mechanic: AI shop assistant, owner's manuals that set up each car, live OBD-II with an AI co-pilot, a diagnostic workbench, hands-free job mode, an engine sound analyzer and FORScan log plotting.">
+<meta name="theme-color" content="#c8231b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top"><div class="topin">
+  <a class="brand" href="#garage"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22l3-7c1-2 2-3 4-3h10c2 0 3 1 4 3l3 7v5h-4v-2H8v2H4z" fill="#fff"/><circle cx="9.5" cy="20.5" r="2" fill="#c8231b"/><circle cx="22.5" cy="20.5" r="2" fill="#c8231b"/></svg><span id="brandName">Dad's Garage</span></a>
+  <nav aria-label="Sections">
+    <a href="#garage" data-v="garage">Garage</a><a href="#ask" data-v="ask">Ask</a><a href="#diagnose" data-v="diagnose">Diagnose</a><a href="#job" data-v="job">Jobs</a><a href="#live" data-v="live">Live OBD</a><a href="#sound" data-v="sound">Sound</a><a href="#forscan" data-v="forscan">FORScan</a><a href="#manuals" data-v="manuals">Manuals</a><a href="#log" data-v="log">Log</a><a href="#tools" data-v="tools">Tools</a><a href="#settings" data-v="settings">Settings</a><a href="#about" data-v="about">About</a>
+  </nav>
+</div></header>
+<div id="status"></div>
+
+<main>
+<!-- GARAGE -->
+<section id="v-garage" class="band"><div class="wrap">
+  <div class="gift" id="giftLine" hidden><span id="giftText"></span><a href="#about" class="small">Read the note</a></div>
+  <div class="hero">
+    <div><h1 id="garageTitle">The fleet</h1><div class="mute" id="garageSub">Loading vehicles…</div></div>
+    <div class="row"><button class="pri" id="gSnap">Snap a photo</button><a class="btn" href="#diagnose">Diagnose a problem</a></div>
+  </div>
+  <div class="brief" id="brief" data-ai>
+    <div class="row" style="justify-content:space-between"><h3>Garage briefing</h3><button class="ghost small" id="briefGo">Refresh</button></div>
+    <div id="briefOut" class="small mute">Claude reads every car's schedule, history and recent flags and tells you what matters this week.</div>
+  </div>
+  <div class="cars" id="cars"></div>
+  <div class="cols">
+    <div><h2>Due next</h2><div class="list" id="dueList"></div></div>
+    <div><h2>Recent work</h2><div class="list" id="recentList"></div></div>
+  </div>
+  <div class="figs" id="figs"></div>
+  <div style="margin-top:30px"><h2>Spending by car</h2><div id="costBars" class="costbars"></div></div>
+</div></section>
+
+<!-- CAR -->
+<section id="v-car" hidden>
+  <div class="carhead band"><div id="carPic"></div><div>
+    <a href="#garage" class="small">All vehicles</a>
+    <h1 id="carName"></h1><div id="carYmm" style="font-size:20px"></div>
+    <dl class="kv" id="carKv"></dl>
+    <div class="row"><button class="pri" id="carLog">Log work</button><button id="carAsk">Ask about it</button><button id="carDiag">Diagnose</button></div>
+  </div></div>
+  <div class="band"><div class="wrap">
+    <div class="tabs" id="carTabs" role="tablist">
+      <button data-tab="overview" class="on">Overview</button><button data-tab="specs">Spec sheet</button><button data-tab="history">History</button><button data-tab="profile">Profile</button>
+    </div>
+    <div data-pane="overview" class="sec">
+      <div>
+        <h2>Maintenance schedule</h2>
+        <div class="list" id="carRem"></div>
+        <div class="row" style="margin-top:12px"><button id="remAdd">Add reminder</button><button id="remStd" class="ghost">Add a typical schedule</button></div>
+      </div>
+      <div>
+        <div class="ai" data-ai>
+          <div class="lbl">AI forecast</div>
+          <div id="fcOut" class="small mute">Claude reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up.</div>
+          <button id="fcGo" style="margin-top:10px">Forecast what's coming</button>
+        </div>
+        <h2 style="margin-top:24px">Manuals, logs and sessions</h2>
+        <div class="list" id="carDocs"></div>
+      </div>
+    </div>
+    <div data-pane="specs" hidden>
+      <div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h2 style="margin:0">Spec sheet</h2><div class="small mute" id="specSrc"></div></div>
+        <div class="row"><button id="specBuild" data-ai>Build from manual</button><button id="specAdd" class="ghost">Add a spec</button></div></div>
+      <div id="specOut" class="spec"></div>
+    </div>
+    <div data-pane="history" hidden><h2>History</h2><div class="list" id="carHist"></div></div>
+    <div data-pane="profile" hidden>
+      <form id="carForm" class="grid2" style="max-width:760px">
+        <label>Nickname<input id="cf-name" required></label>
+        <label>Year<input id="cf-year" inputmode="numeric" placeholder="e.g. 2014"></label>
+        <label>Make<input id="cf-make"></label>
+        <label>Model<input id="cf-model"></label>
+        <label>Trim<input id="cf-trim"></label>
+        <label>Engine<input id="cf-engine" placeholder="3.5L V6"></label>
+        <label>Cylinders<input id="cf-cyl" inputmode="numeric" placeholder="6"></label>
+        <label>Mileage<input id="cf-mileage" inputmode="numeric"></label>
+        <label style="grid-column:1/-1">VIN<input id="cf-vin" maxlength="17" style="text-transform:uppercase"><span class="small" id="vinOut"></span></label>
+        <label>Body drawing<select id="cf-body"><option value="">Automatic</option><option value="sedan">Sedan</option><option value="crossover">Crossover</option><option value="wagon">Boxy SUV</option><option value="jeep">Jeep</option></select></label>
+        <label>Color<input id="cf-color" type="color"></label>
+        <label>Tire size<input id="cf-tire" placeholder="235/60R18"></label>
+        <label>Oil<input id="cf-oil" placeholder="5W-20, 6.0 qt with filter"></label>
+        <label style="grid-column:1/-1">Notes<textarea id="cf-notes"></textarea></label>
+        <div class="row" style="grid-column:1/-1"><button class="pri">Save profile</button>
+          <label class="btn" style="color:var(--ink);font-size:16px">Photo<input type="file" id="cf-photo" accept="image/*" hidden></label>
+          <button type="button" class="ghost" id="carDel">Delete vehicle</button></div>
+      </form>
+    </div>
+  </div></div>
+</section>
+
+<!-- LOG -->
+<section id="v-log" class="band" hidden><div class="wrap split">
+  <div>
+    <h1 style="margin-bottom:14px" id="logHead">Log a job</h1>
+    <div class="quick" data-ai>
+      <label for="qfText">Say it or snap the receipt. Claude fills in the entry.</label>
+      <textarea id="qfText" style="margin-top:6px" placeholder="Did front pads and rotors on Zorro this morning at 98,450. Motorcraft pads BR-1572 $64, rotors $112. About 2 hours. Torqued caliper brackets to 125 lb-ft."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="pri" id="qfGo">Fill in with Claude</button>
+        <button class="mic" data-for="qfText" type="button">Speak</button>
+        <label class="btn" style="color:var(--ink);font-size:16px">Receipt photo<input type="file" id="qfPhoto" accept="image/*" hidden></label>
+        <span class="small mute" id="qfMsg"></span>
+      </div>
+    </div>
+    <form id="logForm" class="grid2">
+      <label>Vehicle<select id="lf-vehicle" class="vsel" required></select></label>
+      <label>Date<input id="lf-date" type="date" required></label>
+      <label>Mileage<input id="lf-mileage" inputmode="numeric"></label>
+      <label>Type<select id="lf-cat"><option>Maintenance</option><option>Repair</option><option>Diagnosis</option><option>Upgrade</option><option>Inspection</option></select></label>
+      <label style="grid-column:1/-1">What was done<input id="lf-title" required placeholder="Front brake pads and rotors"></label>
+      <label style="grid-column:1/-1">Parts, one per line: name | part number | cost<textarea id="lf-parts" placeholder="Brake pads | BR-1572 | 64.00"></textarea></label>
+      <label>Total cost ($)<input id="lf-cost" inputmode="decimal"></label>
+      <label>Hours spent<input id="lf-hours" inputmode="decimal"></label>
+      <label style="grid-column:1/-1">Notes<textarea id="lf-notes" placeholder="Torque specs, what you found, what to watch"></textarea></label>
+      <div class="checks" id="lf-rems" style="grid-column:1/-1"></div>
+      <label style="grid-column:1/-1">Photos<input id="lf-photos" type="file" accept="image/*" multiple></label>
+      <div class="thumbs" id="lf-thumbs"></div>
+      <div class="row" style="grid-column:1/-1"><button class="pri" id="lfSave">Save to log</button><button type="button" class="ghost" id="lfClear">Clear</button><button type="button" class="ghost" id="lfDel" hidden>Delete entry</button></div>
+    </form>
+  </div>
+  <div>
+    <h2>All work</h2>
+    <div class="row" style="margin-bottom:8px">
+      <input id="logQ" type="search" placeholder="Search parts, notes, titles" style="flex:2 1 180px">
+      <select id="logV" class="vsel" data-all="1" style="flex:1 1 140px" aria-label="Filter by vehicle"></select>
+    </div>
+    <div class="row small" style="margin-bottom:6px"><span class="mute" id="logCount"></span><span style="flex:1"></span><button id="expCsv" class="ghost">Export CSV</button><button id="expRep" class="ghost">Printable report</button></div>
+    <div class="list" id="logList"></div>
+  </div>
+</div></section>
+
+<!-- ASK -->
+<section id="v-ask" hidden><div class="chat">
+  <div class="row" style="padding:10px max(4vw,16px);border-bottom:1px solid var(--line)">
+    <h3 style="margin-right:auto">Shop assistant</h3>
+    <select id="askV" class="vsel" data-all="1" style="width:auto;max-width:220px" aria-label="Vehicle"></select>
+    <button id="askNew" class="ghost">New chat</button>
+  </div>
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <form class="compose" id="askForm">
+    <div class="nokey" data-nokey hidden>The shop assistant needs Claude. <a href="#settings">Add your API key in Settings</a> to turn it on.</div>
+    <textarea id="askIn" placeholder="Describe a symptom, a trouble code, or ask how to do a job…" aria-label="Message"></textarea>
+    <div class="row">
+      <button class="pri" id="askSend">Send</button><button type="button" id="askStop" hidden>Stop</button>
+      <button class="mic" data-for="askIn" type="button">Speak</button>
+      <label class="btn" style="color:var(--ink);font-size:16px">Photo<input type="file" id="askPhoto" accept="image/*" hidden></label>
+      <span class="small mute" id="askPh"></span>
+    </div>
+  </form>
+</div></section>
+
+<!-- DIAGNOSE -->
+<section id="v-diagnose" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:14px"><div><h1>Diagnostic workbench</h1><div class="mute">Describe a symptom or code. Claude runs one test at a time with the tools you own, and the likely causes re-rank as the evidence comes in.</div></div>
+    <div class="row"><select id="wbPast" style="width:auto;max-width:280px" aria-label="Past sessions"></select></div></div>
+  <div class="nokey" data-nokey hidden>The workbench needs Claude. <a href="#settings">Add your API key in Settings</a>.</div>
+  <form id="wbStart" class="card" style="display:grid;gap:10px;margin-bottom:18px">
+    <div class="grid2"><label>Vehicle<select id="wbV" class="vsel" required></select></label><label>Trouble codes (optional)<input id="wbCodes" placeholder="P0171, P0174"></label></div>
+    <label>What's it doing?<textarea id="wbSym" placeholder="Rough idle when cold, smooths out after 5 minutes. Check engine light came on last week."></textarea></label>
+    <div id="wbCodeInfo" class="small"></div>
+    <div class="row"><button class="pri" id="wbGo">Start the session</button><button class="mic" data-for="wbSym" type="button">Speak</button></div>
+  </form>
+  <div id="wbSession" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 id="wbTitle" style="margin:0"></h2><div class="row"><button id="wbEnd" class="ghost">End and save</button><button id="wbNew" class="ghost">New session</button></div></div>
+    <div class="wb">
+      <div>
+        <div id="wbTest" class="test"></div>
+        <h3 style="margin:20px 0 8px">Tests so far</h3>
+        <ol class="steps" id="wbSteps"></ol>
+      </div>
+      <div>
+        <h3 style="margin-bottom:6px">Likely causes</h3>
+        <div id="wbCauses"></div>
+        <div id="wbReason" class="small mute" style="margin-top:10px"></div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- JOB -->
+<section id="v-job" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:14px"><div><h1>Jobs</h1><div class="mute">Claude plans the job: parts, tools, torque specs and steps. Then hands-free mode reads each step aloud and listens for "next", "repeat" or "what's the torque?".</div></div>
+    <div class="row"><select id="jobPast" style="width:auto;max-width:280px" aria-label="Saved jobs"></select></div></div>
+  <div class="nokey" data-nokey hidden>Job planning needs Claude. <a href="#settings">Add your API key in Settings</a>.</div>
+  <form id="jobForm" class="card" style="display:grid;gap:10px;margin-bottom:18px">
+    <div class="grid2"><label>Vehicle<select id="jobV" class="vsel" required></select></label><label>Job<input id="jobQ" required placeholder="Replace front brake pads and rotors"></label></div>
+    <div class="row"><button class="pri" id="jobGo">Plan the job</button><button class="mic" data-for="jobQ" type="button">Speak</button><span class="small mute" id="jobMsg"></span></div>
+  </form>
+  <div id="jobPlan" hidden>
+    <div class="row" style="justify-content:space-between;margin-bottom:12px"><div><h2 id="jobTitle" style="margin:0"></h2><div class="jobmeta" id="jobMeta"></div></div>
+      <div class="row"><button class="pri" id="jobRun">Start hands-free</button><button id="jobFinish">Finish and log it</button></div></div>
+    <div class="sec">
+      <div><h3>Parts</h3><div class="checks" id="jobParts"></div><h3 style="margin-top:16px">Tools</h3><div class="checks" id="jobTools"></div><h3 style="margin-top:16px">Torque specs</h3><div class="list" id="jobTorque"></div></div>
+      <div><h3>Steps</h3><ol class="steps" id="jobSteps"></ol><div id="jobSafety" class="small" style="margin-top:10px"></div></div>
+    </div>
+  </div>
+  <div id="jobRunner" class="jobrun" hidden>
+    <div class="row" style="justify-content:space-between"><span class="chip" id="jrCount"></span><span class="listen"><span class="dot" id="jrDot"></span><span id="jrListen">Not listening</span></span></div>
+    <div><div class="jobstep" id="jrStep"></div><div id="jrExtra" class="small" style="margin-top:12px"></div><div id="jrAnswer" style="margin-top:12px"></div></div>
+    <div><div class="heard" id="jrHeard"></div>
+      <div class="jobctl"><button id="jrPrev">Back</button><button id="jrRepeat">Repeat</button><button class="pri" id="jrNext">Next</button><button id="jrMic">Ask</button><button id="jrExit" class="ghost">Exit</button></div></div>
+  </div>
+</div></section>
+
+<!-- LIVE OBD -->
+<section id="v-live" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:12px"><div><h1>Live OBD-II</h1><div class="mute" id="liveSub">Connect an ELM327 adapter, or try the simulator. The co-pilot watches the data and calls out anything odd.</div></div></div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="conn">
+      <span class="dot" id="liveDot"></span><b id="liveState">Not connected</b><span style="flex:1"></span>
+      <button id="liveBle">Bluetooth adapter</button><button id="liveUsb">USB adapter</button>
+      <select id="liveScen" style="width:auto" aria-label="Simulator scenario"></select><button id="liveSim" class="pri">Run simulator</button>
+      <button id="liveStop" hidden>Disconnect</button>
+    </div>
+    <div id="liveSupport" class="small mute" style="margin-top:8px"></div>
+  </div>
+  <div id="livePanel" hidden>
+    <div class="gauges" id="gauges"></div>
+    <canvas id="liveCanvas" height="0" style="margin-top:12px"></canvas>
+    <div class="sec" style="margin-top:16px">
+      <div>
+        <div class="row" style="justify-content:space-between"><h3>Co-pilot</h3><label class="small" style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="liveAi" style="width:20px;min-height:20px"> AI commentary</label></div>
+        <div class="callouts" id="callouts"><p class="mute small">Watching. Callouts appear here.</p></div>
+      </div>
+      <div>
+        <div class="row" style="justify-content:space-between"><h3>Trouble codes</h3><div class="row"><button id="dtcRead">Read codes</button><button id="dtcClear" class="ghost">Clear codes</button></div></div>
+        <div id="dtcOut"></div>
+        <div class="row" style="margin-top:14px"><select id="liveVeh" class="vsel" style="width:auto" aria-label="Vehicle"></select><button id="liveRec">Record</button><button id="liveSave" disabled>Save recording as log</button><span class="small mute" id="liveRecMsg"></span></div>
+        <details style="margin-top:10px"><summary class="small">Adapter console</summary><pre id="liveLog" style="max-height:180px;overflow:auto;font-size:12px"></pre></details>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<!-- SOUND -->
+<section id="v-sound" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:12px"><div><h1>Engine sound analyzer</h1><div class="mute">Hold the phone near the noise. The spectrogram shows where the energy is, and each peak is matched to engine orders from the RPM.</div></div></div>
+  <div class="sound">
+    <div>
+      <div class="row" style="margin-bottom:10px"><button class="pri" id="sndRec">Record 8 seconds</button><button id="sndLive">Live view</button><label class="btn" style="color:var(--ink);font-size:16px">Audio file<input type="file" id="sndFile" accept="audio/*" hidden></label><button id="sndDemo" class="ghost">Demo sound</button></div>
+      <canvas id="sgCanvas" height="0"></canvas>
+      <canvas id="specCanvas" height="0" style="margin-top:8px"></canvas>
+      <div class="small mute" id="sndMsg" style="margin-top:6px"></div>
+    </div>
+    <div>
+      <div class="grid2"><label>Vehicle<select id="sndV" class="vsel"></select></label><label>Engine RPM<input id="sndRpm" inputmode="numeric" placeholder="e.g. 750 at idle"></label><label>Cylinders<input id="sndCyl" inputmode="numeric" value="6"></label></div>
+      <label style="margin-top:10px">What does it sound like, and when?<textarea id="sndDesc" placeholder="Ticking that speeds up with RPM, louder when cold"></textarea></label>
+      <div class="scroll" style="margin-top:10px"><table class="peaks" id="sndPeaks"></table></div>
+      <div class="ai" style="margin-top:12px" data-ai><div class="lbl">Claude's interpretation</div><div id="sndAi" class="small mute">Record a sound first.</div><button id="sndAsk" style="margin-top:8px">Interpret this sound</button></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- MANUALS -->
+<section id="v-manuals" class="band" hidden><div class="wrap split" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr)">
+  <div>
+    <h1 style="margin-bottom:14px">Manuals</h1>
+    <div class="list" id="manList"></div>
+    <form id="manForm" class="card" style="margin-top:20px;display:grid;gap:10px">
+      <h3>Add a manual (PDF)</h3>
+      <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. Every page is read and indexed on this device; then Claude builds the car's spec sheet and maintenance schedule from it, with page links.</p>
+      <label>Vehicle<select id="mf-vehicle" class="vsel" required></select></label>
+      <label>Title<input id="mf-title" placeholder="2018 Flex Owner's Manual"></label>
+      <label>PDF file<input id="mf-file" type="file" accept="application/pdf" required></label>
+      <label class="small" style="display:flex;gap:8px;align-items:center;color:var(--ink)" data-ai><input type="checkbox" id="mf-auto" checked style="width:20px;min-height:20px"> Build the spec sheet with Claude after reading</label>
+      <button class="pri">Upload and read</button>
+      <div id="mfProg" hidden><div class="prog"><i id="mfBar"></i></div><div class="small mute" id="mfMsg"></div></div>
+    </form>
+  </div>
+  <div>
+    <div class="mv" id="mv">
+      <div class="mvbar">
+        <b id="mvTitle" style="flex:1 1 100%">Pick a manual</b>
+        <button id="mvPrev" aria-label="Previous page">◀</button>
+        <input id="mvPage" inputmode="numeric" aria-label="Page"> <span class="small mute" id="mvOf"></span>
+        <button id="mvNext" aria-label="Next page">▶</button>
+        <button id="mvZoom" class="ghost">Zoom</button>
+        <input id="mvFind" type="search" placeholder="Find in manual" style="flex:1 1 150px;width:auto">
+      </div>
+      <div id="mvHits" class="row small" style="margin-bottom:8px"></div>
+      <div id="mvWrap" style="overflow:auto;max-height:78vh"><canvas id="mvCanvas" height="0"></canvas><div id="mvEmpty" class="mute" style="padding:30px 10px">Choose a manual on the left. Citations in the shop assistant open here at the right page.</div></div>
+    </div>
+    <div class="ai" style="margin-top:16px" data-ai>
+      <div class="lbl">Ask this manual</div>
+      <form id="maForm" class="row"><input id="maQ" placeholder="How do I reset the oil life monitor?" style="flex:1 1 220px"><button class="pri">Ask</button></form>
+      <div id="maOut" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- FORSCAN -->
+<section id="v-forscan" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:12px">
+    <div><h1>FORScan logs</h1><div class="mute" id="fsName">Import a CSV exported from FORScan's Data Log, or try the sample.</div></div>
+    <div class="row">
+      <label class="btn pri" style="color:#fff;font-size:16px">Import CSV<input type="file" id="fsFile" accept=".csv,.txt,text/csv" hidden></label>
+      <button id="fsSample">Sample log</button>
+      <select id="fsSaved" style="width:auto;max-width:240px" aria-label="Saved logs"></select>
+    </div>
+  </div>
+  <div class="fs">
+    <div>
+      <h3 style="margin-bottom:6px">Channels</h3>
+      <div class="chans" id="fsChans"><span class="small mute">No log loaded.</span></div>
+      <form id="fsDer" style="margin-top:12px;display:grid;gap:6px">
+        <label for="fsExpr">Add a calculated channel</label>
+        <input id="fsExpr" placeholder="Total trim = [STFT B1] + [LTFT B1]">
+        <button>Add</button><div class="small mute" id="fsDerMsg"></div>
+      </form>
+    </div>
+    <div>
+      <div class="row small" style="margin-bottom:6px"><span class="mute" id="fsWin">Drag across the chart to zoom. Double-click to reset.</span><span style="flex:1"></span><button id="fsOut" class="ghost">Zoom out</button><button id="fsReset" class="ghost">Reset</button><button id="fsPng" class="ghost">PNG</button></div>
+      <canvas id="fsCanvas" height="0"></canvas>
+      <div class="cmp small" style="margin-top:8px"><span class="mute" id="fsCmpName">Compare with another log (before/after a repair):</span><label class="btn" style="color:var(--ink);font-size:15px;min-height:38px">Load "after" CSV<input type="file" id="fsCmpFile" accept=".csv,.txt" hidden></label><button id="fsCmpSample" class="ghost">Sample "after" log</button><button id="fsCmpClear" class="ghost" hidden>Clear comparison</button></div>
+      <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Automatic checks</h3><span class="small mute">Runs offline, no AI needed</span></div><div id="fsAuto" style="margin-top:8px"></div></div>
+      <div class="ai" style="margin-top:14px" data-ai>
+        <div class="lbl">Tell Claude what to plot, or ask it to read the log</div>
+        <form id="fsAskF" class="row"><input id="fsAsk" placeholder="Show fuel trims and RPM, only above 2000 RPM" style="flex:1 1 240px"><button>Plot it</button><button type="button" class="pri" id="fsAnalyze">Analyze log</button><button type="button" id="fsJudge" hidden>Did the repair work?</button></form>
+        <div id="fsAiOut" style="margin-top:10px"></div>
+      </div>
+      <div class="scroll" style="margin-top:14px"><table id="fsStats" class="stack"></table></div>
+      <div class="row" style="margin-top:12px"><select id="fsVeh" class="vsel" style="width:auto" aria-label="Vehicle for this log"></select><button id="fsSave">Save log to vehicle</button><button id="fsCsv" class="ghost">Download CSV</button></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- TOOLS -->
+<section id="v-tools" class="band" hidden><div class="wrap">
+  <h1 style="margin-bottom:6px">Tools</h1>
+  <p class="mute" style="margin-top:0">The workbench and job planner read this list, so test plans only use tools on hand. Add several at once separated by commas, or snap a photo of the toolbox.</p>
+  <form id="toolForm" class="row" style="margin:14px 0 8px">
+    <input id="tf-name" placeholder="Digital multimeter, 3/8 torque wrench, test light" style="flex:2 1 200px" required>
+    <select id="tf-kind" style="flex:0 1 150px" aria-label="Own or want"><option value="own">I own it</option><option value="want">Wishlist</option></select>
+    <button class="pri">Add</button>
+  </form>
+  <div class="row" style="margin-bottom:20px" data-ai><label class="btn" style="color:var(--ink);font-size:16px">Photo of the toolbox<input type="file" id="toolPhoto" accept="image/*" hidden></label><span class="small mute" id="toolMsg"></span></div>
+  <div class="cols" style="margin-top:0">
+    <div><h2>On hand</h2><div class="list" id="toolOwn"></div></div>
+    <div><h2>Wishlist</h2><div class="list" id="toolWant"></div></div>
+  </div>
+</div></section>
+
+<!-- SETTINGS -->
+<section id="v-settings" class="band" hidden><div class="wrap" style="max-width:900px">
+  <h1 style="margin-bottom:16px">Settings</h1>
+  <div class="card" style="display:grid;gap:10px">
+    <h2 style="margin:0">Claude (AI)</h2>
+    <p class="small" style="margin:0">The AI features use your own Anthropic API key. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (add at least $5 of credit). The key stays in this browser only and is sent only to Anthropic.</p>
+    <div class="keybox"><input id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-..." aria-label="Anthropic API key"><button class="pri" id="keySave">Save key</button><button id="keyTest">Test</button><button class="ghost" id="keyDel">Remove</button></div>
+    <div class="small" id="keyMsg"></div>
+    <label>Default model<select id="modelSel"></select></label>
+    <p class="small mute" style="margin:0">Quick jobs (briefing, live co-pilot) use Haiku; deep log analysis uses Opus. Everything else uses the default.</p>
+    <h3 style="margin-top:8px">Estimated spending</h3>
+    <div class="usage" id="usage"></div>
+    <div class="row"><button class="ghost" id="usageReset">Reset counter</button></div>
+  </div>
+  <div class="card" style="display:grid;gap:10px;margin-top:16px">
+    <h2 style="margin:0">Backup</h2>
+    <p class="small" style="margin:0">Everything lives on this device. Download a backup file to keep it safe or to move it to another phone or computer, then restore it there.</p>
+    <div class="row"><button class="pri" id="bkExport">Download backup</button><label class="btn" style="color:var(--ink);font-size:16px">Restore from file<input type="file" id="bkImport" accept=".json,application/json" hidden></label></div>
+    <div class="small" id="bkMsg"></div>
+    <div class="small mute" id="storeInfo"></div>
+  </div>
+  <div class="card" style="display:grid;gap:10px;margin-top:16px">
+    <h2 style="margin:0">Look and voice</h2>
+    <label>Theme<select id="themeSel"><option value="">Match the phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Read-aloud voice<select id="voiceSel"></select></label>
+    <div class="small mute" id="voiceInfo"></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h2>Gift note and garage name</h2>
+    <form id="setForm" style="display:grid;gap:10px;margin-top:8px">
+      <label>Garage name<input id="sf-name"></label>
+      <label>Note title<input id="sf-title"></label>
+      <label>Note<textarea id="sf-msg" style="min-height:160px"></textarea></label>
+      <label>From<input id="sf-from" placeholder="Sign it"></label>
+      <label>Shop labor rate for "money saved" ($/hr)<input id="sf-rate" inputmode="decimal"></label>
+      <button class="pri" style="justify-self:start">Save</button>
+    </form>
+  </div>
+</div></section>
+
+<!-- ABOUT -->
+<section id="v-about" class="band" hidden><div class="wrap">
+  <div class="letter" id="letter"><h1 id="lTitle">Merry Christmas</h1><p id="lMsg"></p><p id="lFrom" style="font-weight:600"></p></div>
+  <div class="cols">
+    <div>
+      <h2>How this app was made</h2>
+      <p>This app was designed and written by Claude, an AI model made by Anthropic. It started from a plain-English description: a place for the owner's manuals, the repair records, help with diagnosis, and a way to plot FORScan data, for someone who'd rather the computer did the paperwork.</p>
+      <p>Claude wrote all of it: the car drawings (as code), the CSV parser, the chart engine, the expression calculator, the ELM327 OBD-II driver and its simulator, the FFT behind the sound analyzer, the PDF indexing, and the automated tests that check every screen. No templates were used.</p>
+      <p>The same model then runs inside the app. When you ask a question, Claude searches your manuals, reads your service history and tool list, looks at your photos, and works through the problem with you.</p>
+    </div>
+    <div>
+      <h2>What the AI does here</h2>
+      <div class="list" id="aiList"></div>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<button class="fab" id="fab" aria-label="Snap and identify"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span>Snap</span></button>
+
+<dialog id="dlg"><form id="dlgForm"><h3 id="dlgT" style="margin-bottom:12px"></h3><div id="dlgB" class="grid2"></div><div class="row" style="margin-top:16px;justify-content:flex-end"><button type="button" class="ghost" id="dlgX">Cancel</button><button class="pri" id="dlgOk">Save</button></div></form></dialog>
+
+<dialog id="snap" class="wide">
+  <div class="row" style="justify-content:space-between"><h3>Snap and identify</h3><button class="ghost" id="snapX">Close</button></div>
+  <p class="small mute" style="margin:6px 0">A part, a leak, a warning light, a tire sidewall, a receipt, a VIN plate or a fuse box. Claude identifies it and files it in the right place.</p>
+  <div class="nokey" data-nokey hidden>Snap needs Claude. <a href="#settings">Add your API key in Settings</a>.</div>
+  <div class="row"><label class="btn pri" style="color:#fff;font-size:16px">Take or choose photo<input type="file" id="snapFile" accept="image/*" capture="environment" hidden></label><select id="snapV" class="vsel" style="width:auto" aria-label="Vehicle"></select></div>
+  <input id="snapNote" placeholder="Optional: what should Claude look at?" style="margin-top:8px">
+  <img id="snapImg" class="snapprev" alt="" hidden>
+  <div id="snapOut"></div>
+</dialog>
+
+<div id="welcome" hidden><div class="in"><h1 id="wTitle"></h1><p id="wMsg"></p><p id="wFrom" style="font-weight:600"></p><button id="wGo">Open the garage</button></div></div>
+<div id="toast" role="status"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
