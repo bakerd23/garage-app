@@ -57,7 +57,8 @@ export function orderAnalysis(pk, rpm, cylinders = 6) {
   return pk.map(p => {
     const order = p.hz / f1, near = Math.round(order * 2) / 2, off = Math.abs(order - near);
     let source = null;
-    if (off < .08) {
+    if (p.hz > 1500) source = 'high frequency, not tied to RPM: belt squeal, bearing whine, vacuum hiss or a heat-shield buzz';
+    else if (off < .08 && near <= 12) {
       if (near === .5) source = 'camshaft speed (0.5×): valvetrain tick, cam phaser, or one misfiring cylinder';
       else if (near === 1) source = 'crankshaft speed (1×): imbalance, harmonic balancer, flexplate, or a single-cylinder problem';
       else if (near === fire) source = `firing frequency (${fire}× for ${cylinders} cylinders): normal combustion pulse, exhaust note`;
@@ -65,7 +66,7 @@ export function orderAnalysis(pk, rpm, cylinders = 6) {
       else if (near === 1.5 && cylinders === 6) source = '1.5×: half-firing on a V6, can mean one bank is weak';
       else if (Number.isInteger(near)) source = `${near}× crank order: rotating accessory or harmonic`;
       else source = `${near}× crank order (half order): valvetrain or cylinder-to-cylinder imbalance`;
-    } else if (p.hz > 1500) source = 'high frequency, not tied to RPM: belt squeal, bearing whine, vacuum hiss or a heat-shield buzz';
+    }
     else source = 'not an engine order: likely an accessory (alternator, pulley, pump) spinning at its own ratio, or road/fan noise';
     return { ...p, order: +order.toFixed(2), source };
   });
