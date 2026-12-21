@@ -82,7 +82,7 @@ FORScan itself runs on a Windows laptop. Export a log there (Data Log → save a
 - **Claude API version:** requests use `anthropic-version: 2026-10-21`, the current version per Anthropic's docs (the spec mentioned 2023-06-01, which still works; the newer one is recommended). Requests send no `temperature`, which that version removed.
 - **Structured AI output** uses forced tool calls (the model must fill in a JSON schema), so spec sheets, plans and diagnoses are reliable to parse.
 - **Manual intelligence** sends the AI the ~40 most relevant pages (found by on-device keyword search), not the whole PDF, which keeps each setup to roughly 10-15 cents on Claude and well within Gemini's free limits.
-- **Seed data:** the six cars load on first run. Engines are filled in only where known (Flex 3.5L V6, Montego 3.0L V6). Frenchy, Zorro and Englewood have no year yet: the cards show "year?". A VIN photo via Snap fills in the year automatically.
+- **Seed data:** the six cars load on first run. Engines are filled in only where known (Flex 3.5L V6, Montego 3.0L V6). Frenchy and Englewood have no year yet: the cards show "year?". A VIN photo via Snap fills in the year automatically.
 - **Gift note:** shown full-screen the first time the app opens and on the About page. The signature is blank; fill it in under Settings → Gift note.
 - **Restore replaces** everything rather than merging, so the result is predictable.
 - **pdf.js 3.11.174** is included in the repository (`vendor/`) so manuals work offline.

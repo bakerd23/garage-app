@@ -22,20 +22,45 @@ Now Arnold, Eastwood, Golfball, Frenchy, Zorro and Englewood each have their own
 
 I hope you love it.`;
 const SEED = [
-  { name: 'Arnold', year: 2018, make: 'Ford', model: 'Flex', engine: '3.5L V6', cyl: 6, color: '#2f3e4e' },
-  { name: 'Eastwood', year: 2012, make: 'Ford', model: 'Escape', engine: '', cyl: '', color: '#8a1e1e' },
-  { name: 'Golfball', year: 2006, make: 'Mercury', model: 'Montego', engine: '3.0L V6', cyl: 6, color: '#e9e7e1' },
-  { name: 'Frenchy', year: '', make: 'Jeep', model: 'Wrangler', engine: '', cyl: '', color: '#b9b09a' },
-  { name: 'Zorro', year: '', make: 'Ford', model: 'Edge', engine: '', cyl: '', color: '#1c1c1c' },
-  { name: 'Englewood', year: '', make: 'Ford', model: 'Taurus', engine: '', cyl: '', color: '#7b8187' },
+  { name: 'Arnold', year: 2018, make: 'Ford', model: 'Flex', engine: '3.5L V6', cyl: 6, color: '#7d8389' },
+  { name: 'Eastwood', year: 2012, make: 'Ford', model: 'Escape', engine: '', cyl: '', color: '#f2f1ec' },
+  { name: 'Golfball', year: 2006, make: 'Mercury', model: 'Montego', engine: '3.0L V6', cyl: 6, color: '#f2f1ec' },
+  { name: 'Frenchy', year: '', make: 'Jeep', model: 'Wrangler', engine: '', cyl: '', color: '#f2c318' },
+  { name: 'Zorro', year: 2013, make: 'Ford', model: 'Edge', engine: '', cyl: '', color: '#1c1c1c' },
+  { name: 'Englewood', year: '', make: 'Ford', model: 'Taurus', engine: '', cyl: '', color: '#f2f1ec' },
 ];
 const SEED_TOOLS = ['Digital multimeter', 'OBD-II adapter with FORScan', 'Floor jack and jack stands', '3/8" and 1/2" socket sets', 'Click-type torque wrench'];
 
+// Facts learned after the first release. Applied once to a garage that was already set up,
+// and only where the car still holds the original placeholder, so nothing Dad changed is overwritten.
+const SEED_FIXES = [
+  { rev: 2, name: 'Arnold', was: { color: '#2f3e4e' }, set: { color: '#7d8389' } },
+  { rev: 2, name: 'Eastwood', was: { color: '#8a1e1e' }, set: { color: '#f2f1ec' } },
+  { rev: 2, name: 'Golfball', was: { color: '#e9e7e1' }, set: { color: '#f2f1ec' } },
+  { rev: 2, name: 'Frenchy', was: { color: '#b9b09a' }, set: { color: '#f2c318' } },
+  { rev: 2, name: 'Zorro', was: { year: '' }, set: { year: 2013 } },
+  { rev: 2, name: 'Englewood', was: { color: '#7b8187' }, set: { color: '#f2f1ec' } },
+];
+const SEED_REV = 2;
+
+async function fixSeed() {
+  if (!S.settings.seeded || (S.settings.seedRev || 1) >= SEED_REV) return;
+  const from = S.settings.seedRev || 1;
+  for (const fx of SEED_FIXES) {
+    if (fx.rev <= from) continue;
+    const v = S.vehicles.find(x => x.name === fx.name); if (!v) continue;
+    const patch = {};
+    for (const [k, old] of Object.entries(fx.was)) if (String(v[k] ?? '').toLowerCase() === String(old).toLowerCase()) patch[k] = fx.set[k];
+    if (Object.keys(patch).length) await db.put('vehicles', { ...v, ...patch });
+  }
+  await db.put('settings', { ...S.settings, id: 'main', seedRev: SEED_REV });
+}
+
 async function seed() {
-  if (S.vehicles.length || S.settings.seeded) return;
+  if (S.vehicles.length || S.settings.seeded) return fixSeed();
   let i = 0; for (const v of SEED) await db.put('vehicles', { ...v, id: uid(), order: i++ });
   for (const name of SEED_TOOLS) await db.put('tools', { id: uid(), name, kind: 'own' });
-  await db.put('settings', { id: 'main', seeded: true, garageName: "Dad's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120 });
+  await db.put('settings', { id: 'main', seeded: true, garageName: "Dad's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120, seedRev: SEED_REV });
 }
 
 /* ---------- routing ---------- */

@@ -15,13 +15,13 @@ A Christmas gift (due December 25, 2026) for an engineer in his 50s who repairs 
 
 ## Seed data (load on first run if the database is empty)
 
-Vehicles (nickname: car). The colors are placeholders he can change.
-- Arnold: 2018 Ford Flex (#2f3e4e)
-- Eastwood: 2012 Ford Escape (#8a1e1e)
-- Golfball: 2006 Mercury Montego (#e9e7e1)
-- Frenchy: Jeep Wrangler, year unknown (#b9b09a)
-- Zorro: Ford Edge, year unknown (#1c1c1c)
-- Englewood: Ford Taurus, year unknown (#7b8187)
+Vehicles (nickname: car). Colors are the real paint colors (updated 2026-12-21); he can change them.
+- Arnold: 2018 Ford Flex, gray (#7d8389)
+- Eastwood: 2012 Ford Escape, white (#f2f1ec)
+- Golfball: 2006 Mercury Montego, white (#f2f1ec)
+- Frenchy: Jeep Wrangler, year unknown, yellow (#f2c318)
+- Zorro: 2013 Ford Edge, black (#1c1c1c)
+- Englewood: Ford Taurus, year unknown, white (#f2f1ec)
 
 Gift note, shown full-screen on first open and on the About page. It's editable in Settings, and the signature is blank until the giver fills it in:
 
