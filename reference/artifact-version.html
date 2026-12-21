@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dad's garage</title>
+<meta name="claude:search" content="A personal garage app for a home mechanic: vehicle profiles, a repair and maintenance log with reminders, owner's manual PDFs he can search and ask questions of, an AI shop assistant for diagnosis, and a FORScan OBD-II data log plotter with AI analysis. Toolbox-red header, concrete-grey cards with drawn car silhouettes. Also called a car maintenance tracker, service log or garage logbook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121212);--ink:light-dark(#151515,#ecebe8);--mute:light-dark(#5b5b58,#a4a4a0);
+--panel:light-dark(#ecebe7,#1e1e1d);--panel2:light-dark(#dfded9,#2a2a28);--line:light-dark(#d3d2cc,#363634);
+--red:light-dark(#c8231b,#d93b31);--yel:#ffd400;--ok:light-dark(#2f6b3a,#79c487);--warn:light-dark(#8f5c00,#f0b54a);
+--cond:"Barlow Condensed","Arial Narrow",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:var(--cond);font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:28px;margin-bottom:12px}h3{font-size:22px}h4{font-size:19px;margin:14px 0 6px}
+a{color:inherit}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:.92em;background:var(--panel2);padding:1px 4px;border-radius:3px}
+pre{background:var(--panel2);padding:10px;border-radius:4px;font-size:14px}
+button,.btn{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 16px;border-radius:4px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;white-space:nowrap}
+button.pri,.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+button.ghost{border-color:transparent;text-decoration:underline;padding:0 8px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:4px;padding:9px 10px;width:100%;min-height:44px}
+textarea{min-height:88px;resize:vertical}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute)}
+label>input,label>select,label>textarea{margin-top:4px;font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px}
+.band{padding-block:clamp(22px,3.5vw,48px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}.small{font-size:14px}
+.card{background:var(--panel);border-radius:6px;padding:16px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--panel2)}
+.chip.bad{background:var(--red);color:#fff}.chip.warn{background:var(--yel);color:#151515}.chip.ok{color:var(--ok)}
+/* header */
+header.top{background:var(--red);color:#fff;position:sticky;top:0;z-index:5}
+.topin{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:0 max(4vw,16px);min-height:60px}
+.brand{font:700 26px var(--cond);text-decoration:none;color:#fff;white-space:nowrap;display:flex;align-items:center;gap:8px}
+.brand svg{width:28px;height:28px}
+nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1}
+nav a{flex:none;color:#fff;text-decoration:none;font:600 17px var(--cond);letter-spacing:.02em;padding:18px 10px 15px;border-bottom:3px solid transparent}
+nav a.on{border-bottom-color:var(--yel)}
+#status{font-size:14px;text-align:center;background:var(--yel);color:#151515;padding:4px 12px}
+#status:empty{display:none}
+/* garage */
+.gift{background:var(--panel);border-left:0;padding:14px 16px;border-radius:6px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.hero{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px}
+.carcard{display:block;text-decoration:none;background:var(--panel);border-radius:6px;padding:14px 16px 16px;border:2px solid transparent}
+.carcard:hover{border-color:var(--ink)}
+.carcard svg.car,.carcard img{width:100%;height:auto;aspect-ratio:240/96;object-fit:cover;border-radius:4px;display:block}
+.carcard .nm{font:700 34px var(--cond);line-height:1;margin-top:6px}
+.carcard .meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px;font-size:15px}
+.addcar{display:flex;align-items:center;justify-content:center;min-height:200px;border:2px dashed var(--line);border-radius:6px;background:none;width:100%;height:100%}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px;margin-top:34px}
+.list{display:grid;gap:0}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.item b{font-weight:600}
+.bar{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden;grid-column:1/-1}
+.bar i{display:block;height:100%;background:var(--ok)}
+.bar i.warn{background:var(--yel)}.bar i.bad{background:var(--red)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;margin-top:34px}
+.fig{border-top:4px solid var(--ink);padding-top:8px}
+.fig .n{font:700 46px var(--cond);line-height:1}
+/* car */
+.carhead{background:var(--panel);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:center}
+.carhead svg.car,.carhead img.ph{width:100%;height:auto;display:block;border-radius:6px}
+.carhead img.ph{aspect-ratio:240/96;object-fit:cover}
+@media(max-width:720px){.carhead{grid-template-columns:1fr}}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:14px 0}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-weight:600}
+.sec{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:28px}
+.ai{border:2px solid var(--ink);border-radius:6px;padding:14px 16px}
+.ai .lbl{font:700 15px var(--cond);color:var(--red);margin-bottom:4px}
+.fc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+/* log */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:start}
+@media(max-width:860px){.split{grid-template-columns:1fr}}
+.quick{background:var(--panel);border-radius:6px;padding:14px;margin-bottom:16px}
+.mic.live{background:var(--red);border-color:var(--red);color:#fff}
+.thumbs{display:flex;gap:6px;flex-wrap:wrap;grid-column:1/-1}
+.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:4px}
+.checks label{display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink);min-height:36px}
+.checks input{width:20px;min-height:20px}
+/* chat */
+.chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:calc(100dvh - 60px);max-width:900px;margin:0 auto}
+.msgs{overflow-y:auto;padding:16px max(4vw,16px)}
+.msg{margin:0 0 16px}
+.msg.u{background:var(--panel);border-radius:6px;padding:10px 14px;margin-left:12%}
+.msg.a{padding:2px 0}
+.msg.a p{margin:6px 0}.msg.a ol,.msg.a ul{padding-left:22px;margin:6px 0}
+.msg img{max-width:160px;border-radius:4px;display:block;margin-top:6px}
+.msg .acts{display:flex;gap:4px;margin-top:4px}
+.msg .acts button{min-height:36px;font-size:14px;padding:0 10px}
+.cite{background:var(--yel);color:#151515;text-decoration:none;padding:0 5px;border-radius:3px;font-weight:600;font-size:14px;white-space:nowrap}
+.compose{border-top:1px solid var(--line);padding:10px max(4vw,16px) 14px;display:grid;gap:8px}
+.compose textarea{min-height:52px;max-height:200px}
+.sugg{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.sugg button{white-space:normal;text-align:left;min-height:44px;font-weight:500;border-color:var(--line);padding:8px 12px;line-height:1.3}
+.thinking{color:var(--mute);font-style:italic}
+/* manuals */
+.mv{background:var(--panel);border-radius:6px;padding:10px}
+.mv canvas{width:100%;display:block;background:#fff;border-radius:2px}
+.mvbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.mvbar input{width:80px}
+.prog{height:10px;background:var(--panel2);border-radius:5px;overflow:hidden}.prog i{display:block;height:100%;background:var(--red);width:0}
+/* forscan */
+.fs{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.fs{grid-template-columns:1fr}}
+#fsCanvas{width:100%;display:block;touch-action:pan-y;color:var(--ink);cursor:crosshair;background:var(--bg)}
+.chans{display:grid;gap:2px;max-height:420px;overflow-y:auto}
+.chans label{display:flex;gap:8px;align-items:center;color:var(--ink);font-weight:500;min-height:34px}
+.chans input{width:18px;min-height:18px;flex:none}
+.sw{width:12px;height:12px;border-radius:2px;flex:none}
+.find{border-left:6px solid var(--ok);background:var(--panel);padding:10px 14px;border-radius:4px;cursor:pointer;margin-bottom:8px;text-align:left;width:100%;display:block;font-weight:400;white-space:normal;min-height:0}
+.find.watch{border-left-color:var(--yel)}.find.problem{border-left-color:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--mute)}
+/* about */
+.letter{background:var(--panel);border-radius:6px;padding:clamp(20px,4vw,44px);max-width:760px}
+.letter p{font-size:19px;line-height:1.6;white-space:pre-line}
+dialog{border:0;border-radius:8px;padding:20px;width:min(520px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+#welcome{position:fixed;inset:0;z-index:20;background:var(--red);color:#fff;display:grid;place-items:center;padding:24px;overflow:auto}
+#welcome .in{max-width:640px}
+#welcome p{font-size:20px;line-height:1.6;white-space:pre-line}
+#welcome button{border-color:#fff;color:#151515;background:#fff;margin-top:12px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;z-index:30;max-width:90vw;font-weight:500}
+#toast:empty{display:none}
+@media(prefers-reduced-motion:no-preference){.carcard{transition:border-color .15s}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top"><div class="topin">
+  <a class="brand" href="#garage"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22l3-7c1-2 2-3 4-3h10c2 0 3 1 4 3l3 7v5h-4v-2H8v2H4z" fill="#fff"/><circle cx="9.5" cy="20.5" r="2" fill="#c8231b"/><circle cx="22.5" cy="20.5" r="2" fill="#c8231b"/></svg><span id="brandName">Dad's Garage</span></a>
+  <nav aria-label="Sections">
+    <a href="#garage" data-v="garage">Garage</a><a href="#log" data-v="log">Log</a><a href="#ask" data-v="ask">Ask</a><a href="#manuals" data-v="manuals">Manuals</a><a href="#forscan" data-v="forscan">FORScan</a><a href="#tools" data-v="tools">Tools</a><a href="#about" data-v="about">About</a>
+  </nav>
+  <claude-share style="--claude-color:#fff"></claude-share>
+</div></header>
+<div id="status">Connecting to the garage…</div>
+
+<main>
+<!-- GARAGE -->
+<section id="v-garage" class="band"><div class="wrap">
+  <div class="gift" id="giftLine" hidden><span id="giftText"></span><a href="#about" class="small">Read the note</a></div>
+  <div class="hero">
+    <div><h1 id="garageTitle">The fleet</h1><div class="mute" id="garageSub">Loading vehicles…</div></div>
+    <div class="row"><a class="btn pri" href="#log">Log a job</a><a class="btn" href="#ask">Ask the shop</a></div>
+  </div>
+  <div class="cars" id="cars"></div>
+  <div class="cols">
+    <div><h2>Due next</h2><div class="list" id="dueList"></div></div>
+    <div><h2>Recent work</h2><div class="list" id="recentList"></div></div>
+  </div>
+  <div class="figs" id="figs"></div>
+</div></section>
+
+<!-- CAR -->
+<section id="v-car" hidden>
+  <div class="carhead band"><div id="carPic"></div><div>
+    <a href="#garage" class="small">All vehicles</a>
+    <h1 id="carName"></h1><div id="carYmm" style="font-size:20px"></div>
+    <dl class="kv" id="carKv"></dl>
+    <div class="row"><button class="pri" id="carLog">Log work</button><button id="carAsk" data-need="sample">Ask about it</button></div>
+  </div></div>
+  <div class="band"><div class="wrap sec">
+    <div>
+      <h2>Maintenance schedule</h2>
+      <div class="list" id="carRem"></div>
+      <div class="row" style="margin-top:12px"><button id="remAdd">Add reminder</button><button id="remStd" class="ghost">Add a typical schedule</button></div>
+      <div class="ai" style="margin-top:22px" data-need="sample">
+        <div class="lbl">AI forecast</div>
+        <div id="fcOut" class="small mute">Claude reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up.</div>
+        <button id="fcGo" style="margin-top:10px">Forecast what's coming</button>
+      </div>
+    </div>
+    <div>
+      <h2>History</h2>
+      <div class="list" id="carHist"></div>
+      <h2 style="margin-top:28px">Manuals and logs</h2>
+      <div class="list" id="carDocs"></div>
+    </div>
+    <div>
+      <h2>Profile</h2>
+      <form id="carForm" class="grid2">
+        <label>Nickname<input id="cf-name" required></label>
+        <label>Year<input id="cf-year" inputmode="numeric" placeholder="e.g. 2014"></label>
+        <label>Make<input id="cf-make"></label>
+        <label>Model<input id="cf-model"></label>
+        <label>Trim<input id="cf-trim"></label>
+        <label>Engine<input id="cf-engine" placeholder="3.5L V6"></label>
+        <label style="grid-column:1/-1">VIN<input id="cf-vin" maxlength="17" style="text-transform:uppercase"></label>
+        <label>Mileage<input id="cf-mileage" inputmode="numeric"></label>
+        <label>Body drawing<select id="cf-body"><option value="">Automatic</option><option value="sedan">Sedan</option><option value="crossover">Crossover</option><option value="wagon">Boxy SUV</option><option value="jeep">Jeep</option></select></label>
+        <label>Color<input id="cf-color" type="color"></label>
+        <label>Tire size<input id="cf-tire" placeholder="235/60R18"></label>
+        <label style="grid-column:1/-1">Oil and fluids<input id="cf-oil" placeholder="5W-20, 6.0 qt with filter"></label>
+        <label style="grid-column:1/-1">Notes<textarea id="cf-notes"></textarea></label>
+        <div class="row" style="grid-column:1/-1"><button class="pri">Save profile</button>
+          <label class="btn" data-need="assets" style="color:var(--ink);font-size:16px">Photo<input type="file" id="cf-photo" accept="image/*" hidden></label>
+          <button type="button" class="ghost" id="carDel">Delete vehicle</button></div>
+      </form>
+    </div>
+  </div></div>
+</section>
+
+<!-- LOG -->
+<section id="v-log" class="band" hidden><div class="wrap split">
+  <div>
+    <h1 style="margin-bottom:14px" id="logHead">Log a job</h1>
+    <div class="quick" data-need="sample">
+      <label for="qfText">Describe it in your own words, or add a photo of the receipt, and Claude fills in the form</label>
+      <textarea id="qfText" style="margin-top:6px" placeholder="Did front pads and rotors on Zorro this morning at 98,450. Motorcraft pads BR-1572 $64, rotors $112. About 2 hours. Torqued caliper brackets to 125 lb-ft."></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="pri" id="qfGo">Fill in with Claude</button>
+        <button class="mic" data-for="qfText" data-need="dict" type="button">Speak</button>
+        <label class="btn" data-need="images" style="color:var(--ink);font-size:16px">Receipt photo<input type="file" id="qfPhoto" accept="image/*" hidden></label>
+        <span class="small mute" id="qfMsg"></span>
+      </div>
+    </div>
+    <form id="logForm" class="grid2">
+      <label>Vehicle<select id="lf-vehicle" class="vsel" required></select></label>
+      <label>Date<input id="lf-date" type="date" required></label>
+      <label>Mileage<input id="lf-mileage" inputmode="numeric"></label>
+      <label>Type<select id="lf-cat"><option>Maintenance</option><option>Repair</option><option>Diagnosis</option><option>Upgrade</option><option>Inspection</option></select></label>
+      <label style="grid-column:1/-1">What was done<input id="lf-title" required placeholder="Front brake pads and rotors"></label>
+      <label style="grid-column:1/-1">Parts, one per line: name | part number | cost<textarea id="lf-parts" placeholder="Brake pads | BR-1572 | 64.00"></textarea></label>
+      <label>Total cost ($)<input id="lf-cost" inputmode="decimal"></label>
+      <label>Hours spent<input id="lf-hours" inputmode="decimal"></label>
+      <label style="grid-column:1/-1">Notes<textarea id="lf-notes" placeholder="Torque specs, what you found, what to watch"></textarea></label>
+      <div class="checks" id="lf-rems" style="grid-column:1/-1"></div>
+      <label style="grid-column:1/-1" data-need="assets">Photos<input id="lf-photos" type="file" accept="image/*" multiple></label>
+      <div class="thumbs" id="lf-thumbs"></div>
+      <div class="row" style="grid-column:1/-1"><button class="pri" id="lfSave">Save to log</button><button type="button" class="ghost" id="lfClear">Clear</button><button type="button" class="ghost" id="lfDel" hidden>Delete entry</button></div>
+    </form>
+  </div>
+  <div>
+    <h2>All work</h2>
+    <div class="row" style="margin-bottom:8px">
+      <input id="logQ" type="search" placeholder="Search parts, notes, titles" style="flex:2 1 180px">
+      <select id="logV" class="vsel" data-all="1" style="flex:1 1 140px"></select>
+    </div>
+    <div class="row small" style="margin-bottom:6px"><span class="mute" id="logCount"></span><span style="flex:1"></span><button id="expCsv" class="ghost">Export CSV</button><button id="expRep" class="ghost">Service history report</button></div>
+    <div class="list" id="logList"></div>
+  </div>
+</div></section>
+
+<!-- ASK -->
+<section id="v-ask" hidden><div class="chat">
+  <div class="row" style="padding:10px max(4vw,16px);border-bottom:1px solid var(--line)">
+    <h3 style="margin-right:auto">Shop assistant</h3>
+    <select id="askV" class="vsel" data-all="1" style="width:auto;max-width:220px" aria-label="Vehicle"></select>
+    <button id="askNew" class="ghost">New chat</button>
+  </div>
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <form class="compose" id="askForm">
+    <div id="askNo" class="small mute" hidden>The assistant needs Claude, which isn't available in this view. Open the app on claude.ai while signed in.</div>
+    <textarea id="askIn" placeholder="Describe a symptom, a trouble code, or ask how to do a job…" aria-label="Message"></textarea>
+    <div class="row">
+      <button class="pri" id="askSend">Send</button><button type="button" id="askStop" hidden>Stop</button>
+      <button class="mic" data-for="askIn" data-need="dict" type="button">Speak</button>
+      <label class="btn" data-need="images" style="color:var(--ink);font-size:16px">Photo<input type="file" id="askPhoto" accept="image/*" hidden></label>
+      <span class="small mute" id="askPh"></span>
+    </div>
+  </form>
+</div></section>
+
+<!-- MANUALS -->
+<section id="v-manuals" class="band" hidden><div class="wrap split" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr)">
+  <div>
+    <h1 style="margin-bottom:14px">Manuals</h1>
+    <div class="list" id="manList"></div>
+    <form id="manForm" class="card" style="margin-top:20px;display:grid;gap:10px" data-need="assets">
+      <h3>Add a manual (PDF)</h3>
+      <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. After upload, every page is read so Claude can search it.</p>
+      <label>Vehicle<select id="mf-vehicle" class="vsel" required></select></label>
+      <label>Title<input id="mf-title" placeholder="2018 Flex Owner's Manual" required></label>
+      <label>PDF file<input id="mf-file" type="file" accept="application/pdf" required></label>
+      <button class="pri">Upload and index</button>
+      <div id="mfProg" hidden><div class="prog"><i id="mfBar"></i></div><div class="small mute" id="mfMsg"></div></div>
+    </form>
+    <p class="small mute" id="manNoUp" hidden>Uploading manuals needs Editor access to this app.</p>
+  </div>
+  <div>
+    <div class="mv" id="mv">
+      <div class="mvbar">
+        <b id="mvTitle" style="flex:1 1 100%">Pick a manual</b>
+        <button id="mvPrev" aria-label="Previous page">◀</button>
+        <input id="mvPage" inputmode="numeric" aria-label="Page"> <span class="small mute" id="mvOf"></span>
+        <button id="mvNext" aria-label="Next page">▶</button>
+        <button id="mvZoom" class="ghost">Zoom</button>
+        <input id="mvFind" type="search" placeholder="Find in manual" style="flex:1 1 150px;width:auto">
+      </div>
+      <div id="mvHits" class="row small" style="margin-bottom:8px"></div>
+      <div id="mvWrap" style="overflow:auto;max-height:78vh"><canvas id="mvCanvas" height="0"></canvas><div id="mvEmpty" class="mute" style="padding:30px 10px">Choose a manual on the left. Citations in the shop assistant open here at the right page.</div></div>
+    </div>
+    <div class="ai" style="margin-top:16px" data-need="sample">
+      <div class="lbl">Ask this manual</div>
+      <form id="maForm" class="row"><input id="maQ" placeholder="How do I reset the oil life monitor?" style="flex:1 1 220px"><button class="pri">Ask</button></form>
+      <div id="maOut" style="margin-top:8px"></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- FORSCAN -->
+<section id="v-forscan" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:12px">
+    <div><h1>FORScan logs</h1><div class="mute" id="fsName">Import a CSV exported from FORScan's Data Log, or try the sample.</div></div>
+    <div class="row">
+      <label class="btn pri" style="color:#fff;font-size:16px">Import CSV<input type="file" id="fsFile" accept=".csv,.txt,text/csv" hidden></label>
+      <button id="fsSample">Sample log</button>
+      <select id="fsSaved" style="width:auto;max-width:240px" aria-label="Saved logs"></select>
+    </div>
+  </div>
+  <div class="fs">
+    <div>
+      <h3 style="margin-bottom:6px">Channels</h3>
+      <div class="chans" id="fsChans"><span class="small mute">No log loaded.</span></div>
+      <form id="fsDer" style="margin-top:12px;display:grid;gap:6px">
+        <label for="fsExpr">Add a calculated channel</label>
+        <input id="fsExpr" placeholder="Total trim = [STFT B1] + [LTFT B1]">
+        <button>Add</button><div class="small mute" id="fsDerMsg"></div>
+      </form>
+    </div>
+    <div>
+      <div class="row small" style="margin-bottom:6px"><span class="mute" id="fsWin">Drag across the chart to zoom. Double-click to reset.</span><span style="flex:1"></span><button id="fsOut" class="ghost">Zoom out</button><button id="fsReset" class="ghost">Reset</button></div>
+      <canvas id="fsCanvas" height="0"></canvas>
+      <div class="ai" style="margin-top:14px" data-need="sample">
+        <div class="lbl">Tell Claude what to plot, or ask it to read the log</div>
+        <form id="fsAskF" class="row"><input id="fsAsk" placeholder="Show fuel trims and RPM, only above 2000 RPM" style="flex:1 1 240px"><button>Plot it</button><button type="button" class="pri" id="fsAnalyze">Analyze log</button></form>
+        <div id="fsAiOut" style="margin-top:10px"></div>
+      </div>
+      <div class="scroll" style="margin-top:14px"><table id="fsStats"></table></div>
+      <div class="row" style="margin-top:12px"><select id="fsVeh" class="vsel" style="width:auto" aria-label="Vehicle for this log"></select><button id="fsSave">Save log to vehicle</button></div>
+    </div>
+  </div>
+</div></section>
+
+<!-- TOOLS -->
+<section id="v-tools" class="band" hidden><div class="wrap">
+  <h1 style="margin-bottom:6px">Tools</h1>
+  <p class="mute" style="margin-top:0">The shop assistant reads this list, so its test plans only use tools on hand.</p>
+  <form id="toolForm" class="row" style="margin:14px 0 24px">
+    <input id="tf-name" placeholder="Digital multimeter" style="flex:2 1 200px" required>
+    <select id="tf-kind" style="flex:0 1 150px"><option value="own">I own it</option><option value="want">Wishlist</option></select>
+    <button class="pri">Add</button>
+  </form>
+  <div class="cols" style="margin-top:0">
+    <div><h2>On hand</h2><div class="list" id="toolOwn"></div></div>
+    <div><h2>Wishlist</h2><div class="list" id="toolWant"></div></div>
+  </div>
+</div></section>
+
+<!-- ABOUT -->
+<section id="v-about" class="band" hidden><div class="wrap">
+  <div class="letter" id="letter"><h1 id="lTitle">Merry Christmas</h1><p id="lMsg"></p><p id="lFrom" style="font-weight:600"></p></div>
+  <details style="margin-top:14px;max-width:760px" id="giftEdit">
+    <summary class="small" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Edit the note and garage name</summary>
+    <form id="setForm" style="display:grid;gap:10px;margin-top:8px">
+      <label>Garage name<input id="sf-name"></label>
+      <label>Note title<input id="sf-title"></label>
+      <label>Note<textarea id="sf-msg" style="min-height:160px"></textarea></label>
+      <label>From<input id="sf-from"></label>
+      <label>Shop labor rate for "money saved" ($/hr)<input id="sf-rate" inputmode="decimal"></label>
+      <button class="pri" style="justify-self:start">Save</button>
+    </form>
+  </details>
+  <div class="cols">
+    <div>
+      <h2>How this app was made</h2>
+      <p>This app was designed and written by Claude, an AI model made by Anthropic, in a single conversation. It started from a plain-English description: a place for the owner's manuals, the repair records, help with diagnosis, and a way to plot FORScan data.</p>
+      <p>Claude suggested the feature list, picked the layout, drew the car silhouettes as code, and wrote the CSV parser, the chart engine, the expression calculator, the PDF reader hookup and the service reminders. No templates were used, and no human wrote any of the code.</p>
+      <p>The same model then runs inside the app. When you ask the shop assistant something, Claude searches your manuals, reads your service history, looks at your photos and works through the problem with you.</p>
+    </div>
+    <div>
+      <h2>What the AI does here</h2>
+      <div class="list" id="aiList"></div>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<dialog id="dlg"><form id="dlgForm"><h3 id="dlgT" style="margin-bottom:12px"></h3><div id="dlgB" class="grid2"></div><div class="row" style="margin-top:16px;justify-content:flex-end"><button type="button" class="ghost" id="dlgX">Cancel</button><button class="pri" id="dlgOk">Save</button></div></form></dialog>
+<div id="welcome" hidden><div class="in"><h1 id="wTitle"></h1><p id="wMsg"></p><p id="wFrom" style="font-weight:600"></p><button id="wGo">Open the garage</button></div></div>
+<div id="toast" role="status"></div>
+
+<script type="module">
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const parseDay=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
+const fmtDay=s=>{const d=parseDay(s);return d?d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):''};
+const num=v=>{const n=parseFloat(String(v??'').replace(/[,$\s]/g,''));return isFinite(n)?n:null};
+const mi=n=>n==null?'—':Math.round(n).toLocaleString()+' mi';
+const money=n=>'$'+Math.round(n||0).toLocaleString();
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const ymm=v=>[v.year,v.make,v.model,v.trim].filter(Boolean).join(' ');
+const okColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#8a8f94';
+let toastT;
+function toast(m){$('#toast').textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').textContent='',4200)}
+function status(m){$('#status').textContent=m}
+
+/* ---------- state ---------- */
+const COLS=['vehicles','services','reminders','manuals','tools','logIndex'];
+const S={vehicles:[],services:[],reminders:[],manuals:[],tools:[],logIndex:[],settings:{},loaded:{},ready:false};
+let db=null,assets=null,sample=null,dict=null,tts=null,dl=null,limits=null;
+let cur={v:'garage',arg:null};
+const veh=id=>S.vehicles.find(v=>v.id===id);
+const vehicles=()=>[...S.vehicles].sort((a,b)=>(a.order??99)-(b.order??99)||String(a.name).localeCompare(b.name));
+const garageName=()=>S.settings.garageName||"Dad's Garage";
+
+function writeErr(e){toast(e?.code==='invalid_argument'?'You can look but not change records here. Editor access is needed.':e?.code==='quota_exceeded'?'Storage is full. Delete some photos or logs.':'Could not save ('+(e?.code||'error')+').')}
+
+/* ---------- capabilities ---------- */
+function refreshCaps(){
+  const caps={db:!!db,assets:!!assets,sample:!!sample,images:!!(sample&&limits?.images),dict:!!dict,tts:!!tts,dl:!!dl};
+  $$('[data-need]').forEach(e=>e.hidden=!caps[e.dataset.need]);
+  $('#askNo').hidden=!!sample;$('#askSend').disabled=!sample;
+  $('#manNoUp').hidden=!!assets||!db;
+  renderAiList(caps);
+}
+const C=window.claude;
+if(C?.use){
+  C.use('db').then(d=>{db=d;refreshCaps();d?startDb():status('Records are unavailable in this view. Open the app on claude.ai while signed in.')});
+  C.use('assets').then(a=>{assets=a;refreshCaps()});
+  C.use('sample').then(async s=>{sample=s;if(s)limits=await s.limits().catch(()=>null);refreshCaps()});
+  C.use('dictation').then(d=>{dict=d;if(d)setupDict();refreshCaps()});
+  C.use('tts').then(t=>{tts=t;refreshCaps()});
+  C.use('downloads').then(d=>{dl=d;refreshCaps()});
+}else status('Records are unavailable in this view. Open the app on claude.ai while signed in.');
+
+let rq=0;
+function schedule(){if(!rq)rq=requestAnimationFrame(()=>{rq=0;renderData()})}
+function startDb(){
+  const timer=setTimeout(()=>{if(!S.ready)status('Still reaching your garage records. They may be out of date.')},10000);
+  for(const c of COLS){
+    db.collection(c).onSnapshot(snap=>{
+      S[c]=snap.docs.map(d=>({id:d.id,...d.data()}));
+      if(!snap.metadata.fromCache)S.loaded[c]=true;
+      if(!S.ready&&COLS.every(k=>S.loaded[k])){S.ready=true;clearTimeout(timer);status('')}
+      schedule();
+    },e=>{clearTimeout(timer);status('Could not load '+c+' ('+e.code+').')});
+  }
+  db.doc('settings/main').onSnapshot(s=>{S.settings=s.exists?{...s.data()}:{};schedule();maybeWelcome()},()=>{});
+}
+
+/* ---------- routing ---------- */
+const VIEWS=['garage','car','log','ask','manuals','forscan','tools','about'];
+const onEnter={};
+function route(){
+  const h=location.hash.slice(1)||'garage';let v=h,arg=null;
+  if(h.startsWith('car-')){v='car';arg=h.slice(4)}
+  if(!VIEWS.includes(v))v='garage';
+  const changed=cur.v!==v||cur.arg!==arg;cur={v,arg};
+  $$('main>section').forEach(s=>s.hidden=s.id!=='v-'+v);
+  $$('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===(v==='car'?'garage':v)));
+  if(changed){onEnter[v]?.(arg);window.scrollTo(0,0)}
+  renderData();
+}
+addEventListener('hashchange',route);
+
+/* ---------- car drawings ---------- */
+const BODY={
+ sedan:{b:'M10 70 L18 56 Q30 51 62 49 L84 33 Q92 29 110 29 L150 29 Q163 29 173 37 L192 49 Q221 51 228 58 L230 70 Q229 74 224 74 L16 74 Q11 74 10 70 Z',w:['M89 35 L109 35 L109 49 L71 49 Z','M115 35 L148 35 Q158 35 166 41 L175 49 L115 49 Z'],wh:[[58,72,14],[188,72,14]]},
+ crossover:{b:'M10 72 L13 54 Q19 45 46 43 L74 27 Q81 23 97 23 L178 23 Q191 23 201 33 L213 45 Q226 49 228 58 L230 72 Q229 75 224 75 L16 75 Q11 75 10 72 Z',w:['M82 29 L118 29 L118 45 L60 45 Z','M124 29 L172 29 Q183 29 191 37 L199 45 L124 45 Z'],wh:[[58,73,15],[186,73,15]]},
+ wagon:{b:'M9 73 L11 50 Q13 40 30 38 L52 36 L63 23 Q66 20 74 20 L213 20 Q223 20 225 29 L229 50 L231 73 Q230 76 225 76 L14 76 Q9 76 9 73 Z',w:['M69 26 L104 26 L104 42 L57 42 Z','M110 26 L152 26 L152 42 L110 42 Z','M158 26 L209 26 Q217 26 219 33 L220 42 L158 42 Z'],wh:[[56,74,15],[190,74,15]]},
+ jeep:{b:'M12 73 L12 48 Q12 45 16 45 L40 44 L52 25 L57 25 L56 44 L86 43 L86 20 Q86 18 90 18 L212 18 Q216 18 216 22 L216 73 Q215 76 211 76 L16 76 Q12 76 12 73 Z',w:['M93 24 L140 24 L140 42 L93 42 Z','M146 24 L209 24 L209 42 L146 42 Z'],wh:[[58,73,17],[180,73,17]]}
+};
+function bodyOf(v){if(BODY[v.body])return v.body;const m=(v.model||'').toLowerCase();if(/flex|expedition|explorer|excursion/.test(m))return 'wagon';if(/wrangler|bronco|cherokee/.test(m))return 'jeep';if(/escape|edge|ecosport|crossover|cr-?v|rav/.test(m))return 'crossover';return 'sedan'}
+let svgN=0;
+function carSVG(v){
+  const B=BODY[bodyOf(v)],c=okColor(v.color),id='k'+(++svgN);
+  return `<svg viewBox="0 0 240 96" class="car" role="img" aria-label="${esc(v.name)}"><defs><clipPath id="${id}"><path d="${B.b}"/></clipPath><linearGradient id="g${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9bccb"/><stop offset="1" stop-color="#24313b"/></linearGradient></defs>
+  <ellipse cx="120" cy="89" rx="114" ry="5" fill="rgba(0,0,0,.2)"/>
+  <path d="${B.b}" fill="${c}"/>
+  <g clip-path="url(#${id})"><rect x="0" y="57" width="240" height="40" fill="rgba(0,0,0,.24)"/><rect x="0" y="54" width="240" height="2" fill="rgba(255,255,255,.25)"/></g>
+  <path d="${B.b}" fill="none" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
+  ${B.w.map(w=>`<path d="${w}" fill="url(#g${id})"/>`).join('')}
+  ${B.wh.map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r+2}" fill="rgba(0,0,0,.35)"/><circle cx="${x}" cy="${y}" r="${r}" fill="#1a1a1a"/><circle cx="${x}" cy="${y}" r="${r*.52}" fill="#c4c7ca"/><circle cx="${x}" cy="${y}" r="${r*.16}" fill="#4a4a4a"/>`).join('')}
+  </svg>`;
+}
+const carPic=v=>v.photoId?`<img class="ph" src="/_blob/${esc(encodeURIComponent(v.photoId))}" alt="${esc(v.name)}">`:carSVG(v);
+
+/* ---------- reminders ---------- */
+function remStatus(r,v){
+  const cm=v?.mileage;let fM=null,fT=null,dueMi=null,dueDate=null;
+  if(r.everyMiles&&r.lastMiles!=null){dueMi=r.lastMiles+ +r.everyMiles;if(cm!=null)fM=(cm-r.lastMiles)/r.everyMiles}
+  if(r.everyMonths&&r.lastDate){const d=parseDay(r.lastDate);if(d){const due=new Date(d);due.setMonth(due.getMonth()+ +r.everyMonths);dueDate=due;fT=(Date.now()-d)/(due-d)}}
+  const f=Math.max(fM??-1,fT??-1);
+  return {f:f<0?null:f,dueMi,dueDate};
+}
+function remRow(r,v,showCar){
+  const st=remStatus(r,v),f=st.f;
+  const cls=f==null?'':f>=1?'bad':f>=.85?'warn':'ok';
+  const lab=f==null?'Set when last done':f>=1?'Overdue':f>=.85?'Due soon':'OK';
+  const when=[st.dueMi?mi(st.dueMi):'',st.dueDate?st.dueDate.toLocaleDateString(undefined,{month:'short',year:'numeric'}):''].filter(Boolean).join(' or ');
+  return `<div class="item"><div><b>${esc(r.title)}</b>${showCar?` · <a href="#car-${esc(v?.id)}">${esc(v?.name||'')}</a>`:''}<div class="small mute">${when?'Due '+esc(when):'Every '+esc([r.everyMiles?(+r.everyMiles).toLocaleString()+' mi':'',r.everyMonths?r.everyMonths+' months':''].filter(Boolean).join(' / '))}${r.lastDate?' · last '+esc(fmtDay(r.lastDate)):''}</div></div>
+  <div class="row" style="gap:4px"><span class="chip ${cls}">${lab}</span>${showCar?'':`<button class="ghost" data-remedit="${esc(r.id)}">Edit</button>`}</div>
+  <div class="bar"><i class="${cls}" style="width:${Math.min(100,Math.max(2,(f??0)*100))}%"></i></div></div>`;
+}
+
+/* ---------- render ---------- */
+function fillVSel(){
+  const vs=vehicles(),sig=vs.map(v=>v.id+v.name).join();
+  $$('.vsel').forEach(s=>{
+    if(s.dataset.sig===sig||document.activeElement===s)return;
+    const val=s.value;s.dataset.sig=sig;
+    s.innerHTML=(s.dataset.all?'<option value="">All vehicles</option>':'<option value="">Choose…</option>')+vs.map(v=>`<option value="${esc(v.id)}">${esc(v.name)} · ${esc([v.year,v.model].filter(Boolean).join(' '))}</option>`).join('');
+    s.value=val;
+  });
+}
+function renderData(){
+  fillVSel();
+  $('#brandName').textContent=garageName();
+  const st=S.settings;
+  $('#giftLine').hidden=!st.giftMessage;
+  $('#giftText').textContent=(st.giftTitle||'A gift')+(st.giftFrom?' — from '+st.giftFrom:'');
+  ({garage:renderGarage,car:renderCar,log:renderLog,manuals:renderManuals,forscan:renderSaved,tools:renderTools,about:renderAbout,ask:renderAskHead})[cur.v]?.();
+}
+
+function renderGarage(){
+  const vs=vehicles();
+  $('#garageTitle').textContent=vs.length?'The fleet':'Your garage';
+  const due=[];for(const r of S.reminders){const v=veh(r.vehicleId);if(!v)continue;const s=remStatus(r,v);if(s.f!=null&&s.f>=.85)due.push(r)}
+  $('#garageSub').textContent=S.ready||vs.length?`${vs.length} vehicle${vs.length==1?'':'s'} · ${due.length} item${due.length==1?'':'s'} due`:'Loading vehicles…';
+  $('#cars').innerHTML=vs.map(v=>{
+    const rs=S.reminders.filter(r=>r.vehicleId===v.id).map(r=>remStatus(r,v).f).filter(f=>f!=null);
+    const worst=rs.length?Math.max(...rs):null;
+    const chip=worst==null?'':worst>=1?'<span class="chip bad">Overdue</span>':worst>=.85?'<span class="chip warn">Due soon</span>':'<span class="chip ok">Up to date</span>';
+    return `<a class="carcard" href="#car-${esc(v.id)}">${carPic(v)}<div class="nm">${esc(v.name)}</div><div class="meta"><span>${esc(ymm(v))||'Details needed'}${v.year?'':' <span class="chip">year?</span>'}</span>${chip}</div><div class="small mute">${v.mileage?mi(v.mileage):'Mileage not set'}</div></a>`;
+  }).join('')+(db&&S.ready?`<button class="addcar" id="addCar">+ Add a vehicle</button>`:'');
+  const all=S.reminders.map(r=>({r,v:veh(r.vehicleId),s:remStatus(r,veh(r.vehicleId))})).filter(x=>x.v&&x.s.f!=null).sort((a,b)=>b.s.f-a.s.f).slice(0,6);
+  $('#dueList').innerHTML=all.length?all.map(x=>remRow(x.r,x.v,true)).join(''):`<p class="mute">${S.reminders.length?'Nothing scheduled yet. Open a vehicle and set when each item was last done.':'No reminders yet. Open a vehicle and add its schedule.'}</p>`;
+  const rec=[...S.services].sort((a,b)=>String(b.date).localeCompare(a.date)).slice(0,6);
+  $('#recentList').innerHTML=rec.length?rec.map(s=>svcRow(s,true)).join(''):'<p class="mute">No work logged yet. The first entry is one tap away: <a href="#log">log a job</a>.</p>';
+  const yr=String(new Date().getFullYear()),ys=S.services.filter(s=>String(s.date).startsWith(yr));
+  const spent=ys.reduce((a,s)=>a+(+s.cost||0),0),hrs=ys.reduce((a,s)=>a+(+s.laborHours||0),0),rate=+S.settings.laborRate||120;
+  $('#figs').innerHTML=[[money(spent),`Spent on parts in ${yr}`],[ys.length,`Jobs done in ${yr}`],[money(hrs*rate),`Shop labor saved (est. at $${rate}/hr)`]].map(([n,l])=>`<div class="fig"><div class="n">${esc(n)}</div><div class="mute">${esc(l)}</div></div>`).join('');
+}
+function svcRow(s,showCar,withNotes){
+  const v=veh(s.vehicleId);
+  return `<div class="item"><div><b>${esc(s.title)}</b>${showCar&&v?` · <a href="#car-${esc(v.id)}">${esc(v.name)}</a>`:''}<div class="small mute">${esc(fmtDay(s.date))}${s.mileage?' · '+mi(s.mileage):''}${s.parts?.length?' · '+esc(s.parts.map(p=>p.name).join(', ')):''}</div>${s.notes&&(!showCar||withNotes)?`<div class="small">${esc(s.notes)}</div>`:''}${s.photoIds?.length&&!showCar?`<div class="thumbs">${s.photoIds.map(p=>`<img src="/_blob/${esc(encodeURIComponent(p))}" alt="">`).join('')}</div>`:''}</div>
+  <div style="text-align:right">${s.cost?`<b>${money(s.cost)}</b>`:''}<div><button class="ghost small" data-svcedit="${esc(s.id)}">Edit</button></div></div></div>`;
+}
+
+/* ---------- car page ---------- */
+let carFormFor=null;
+onEnter.car=()=>{carFormFor=null;$('#fcOut').textContent="Claude reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up."};
+function renderCar(){
+  const v=veh(cur.arg);
+  if(!v){$('#carName').textContent=S.ready?'Vehicle not found':'Loading…';$('#carPic').innerHTML='';return}
+  $('#carPic').innerHTML=carPic(v);
+  $('#carName').textContent=v.name;$('#carYmm').textContent=ymm(v)||'Add the year, make and model below';
+  const kv=[['Mileage',v.mileage?mi(v.mileage)+(v.mileageDate?' ('+fmtDay(v.mileageDate)+')':''):''],['Engine',v.engine],['VIN',v.vin],['Tires',v.tire],['Fluids',v.oil]].filter(x=>x[1]);
+  $('#carKv').innerHTML=kv.map(([k,x])=>`<dt>${k}</dt><dd>${esc(x)}</dd>`).join('');
+  const rs=S.reminders.filter(r=>r.vehicleId===v.id).sort((a,b)=>String(a.title).localeCompare(b.title));
+  $('#carRem').innerHTML=rs.length?rs.map(r=>remRow(r,v)).join(''):'<p class="mute">No schedule yet. Add a typical one and adjust it to the manual.</p>';
+  $('#remStd').hidden=rs.length>0;
+  const hs=S.services.filter(s=>s.vehicleId===v.id).sort((a,b)=>String(b.date).localeCompare(a.date));
+  $('#carHist').innerHTML=hs.length?hs.map(s=>svcRow(s)).join(''):'<p class="mute">No work logged for '+esc(v.name)+' yet.</p>';
+  const ms=S.manuals.filter(m=>m.vehicleId===v.id),ls=S.logIndex.filter(l=>l.vehicleId===v.id);
+  $('#carDocs').innerHTML=(ms.map(m=>`<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">Manual${m.pages?' · '+m.pages+' pages':''}</div></div><button class="ghost" data-openman="${esc(m.id)}">Open</button></div>`).join('')+ls.map(l=>`<div class="item"><div><b>${esc(l.name)}</b><div class="small mute">FORScan log · ${esc(fmtDay(l.date))}</div></div><button class="ghost" data-openlog="${esc(l.id)}">Plot</button></div>`).join(''))||'<p class="mute">No manuals or saved logs yet.</p>';
+  if(carFormFor!==v.id){carFormFor=v.id;for(const k of ['name','year','make','model','trim','engine','vin','mileage','body','tire','oil','notes'])$('#cf-'+k).value=v[k]??'';$('#cf-color').value=okColor(v.color).length===7?okColor(v.color):'#8a8f94'}
+}
+$('#carForm').addEventListener('submit',async e=>{
+  e.preventDefault();const v=veh(cur.arg);if(!v||!db)return;
+  const d={};for(const k of ['name','year','make','model','trim','engine','vin','body','tire','oil','notes','color'])d[k]=$('#cf-'+k).value.trim();
+  d.vin=d.vin.toUpperCase();d.year=d.year?(num(d.year)||d.year):'';
+  const m=num($('#cf-mileage').value);if(m!==(v.mileage??null)){d.mileage=m;d.mileageDate=today()}
+  try{await db.doc('vehicles/'+v.id).update(d);toast('Profile saved')}catch(err){writeErr(err)}
+});
+$('#cf-photo').addEventListener('change',async e=>{
+  const f=e.target.files[0],v=veh(cur.arg);if(!f||!v||!assets)return;
+  toast('Uploading photo…');
+  try{const up=await assets.upload(f);await db.doc('vehicles/'+v.id).update({photoId:up.id});toast('Photo saved')}catch(err){toast(err?.message||'Upload failed')}
+  e.target.value='';
+});
+let delArm=0;
+$('#carDel').addEventListener('click',async()=>{
+  const v=veh(cur.arg);if(!v)return;
+  if(Date.now()-delArm>4000){delArm=Date.now();$('#carDel').textContent='Tap again to delete '+v.name;setTimeout(()=>$('#carDel').textContent='Delete vehicle',4000);return}
+  try{await db.doc('vehicles/'+v.id).delete();location.hash='garage';toast(v.name+' removed. Its log entries are kept.')}catch(err){writeErr(err)}
+});
+$('#carLog').onclick=()=>{location.hash='log';clearLogForm();$('#lf-vehicle').value=cur.arg||'';syncRemChecks()};
+const goAsk=vid=>{location.hash='ask';$('#askV').value=vid||'';$('#askIn').focus()};
+$('#carAsk').onclick=()=>goAsk(cur.arg);
+
+/* dialog */
+let dlgOk=null;
+function openDlg(title,body,ok,okLabel='Save'){ $('#dlgT').textContent=title;$('#dlgB').innerHTML=body;$('#dlgOk').textContent=okLabel;dlgOk=ok;$('#dlg').showModal()}
+$('#dlgX').onclick=()=>$('#dlg').close();
+$('#dlgForm').addEventListener('submit',async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(e.target));try{if(await dlgOk?.(fd)!==false)$('#dlg').close()}catch(err){writeErr(err)}});
+const fld=(n,l,v='',t='text',x='')=>`<label ${x}>${l}<input name="${n}" type="${t}" value="${esc(v)}"${t==='text'&&/Miles|Months/.test(n)?' inputmode="numeric"':''}></label>`;
+
+function remDialog(r,vid){
+  r=r||{};
+  openDlg(r.id?'Edit reminder':'New reminder',
+    fld('title','Item',r.title,'text','style="grid-column:1/-1"')+fld('everyMiles','Every (miles)',r.everyMiles??'')+fld('everyMonths','Every (months)',r.everyMonths??'')+fld('lastDate','Last done',r.lastDate||'','date')+fld('lastMiles','At mileage',r.lastMiles??'')+(r.id?'<button type="button" class="ghost" id="remDelB" style="grid-column:1/-1;justify-self:start">Delete reminder</button>':''),
+    async fd=>{ if(!fd.title.trim())return false;
+      await db.doc('reminders/'+(r.id||uid())).set({vehicleId:r.vehicleId||vid,title:fd.title.trim(),everyMiles:num(fd.everyMiles),everyMonths:num(fd.everyMonths),lastDate:fd.lastDate||null,lastMiles:num(fd.lastMiles)});});
+  $('#remDelB')?.addEventListener('click',async()=>{try{await db.doc('reminders/'+r.id).delete();$('#dlg').close()}catch(err){writeErr(err)}});
+}
+$('#remAdd').onclick=()=>remDialog(null,cur.arg);
+const STD=[['Oil and filter change',5000,6],['Tire rotation',7500,6],['Engine air filter',30000,36],['Cabin air filter',20000,24],['Brake fluid flush',null,36],['Coolant replacement',100000,72],['Spark plugs',100000,null],['Wiper blades',null,12],['Battery test',null,12]];
+$('#remStd').onclick=async()=>{
+  if(!db)return;
+  try{for(const [t,m,mo] of STD)await db.doc('reminders/'+uid()).set({vehicleId:cur.arg,title:t,everyMiles:m,everyMonths:mo,lastDate:null,lastMiles:null});toast('Typical schedule added. Tap Edit to set when each was last done and check the intervals against the manual.')}catch(err){writeErr(err)}
+};
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-remedit],[data-svcedit],[data-openman],[data-openlog],#addCar,.cite');if(!t)return;
+  if(t.dataset.remedit){const r=S.reminders.find(x=>x.id===t.dataset.remedit);r&&remDialog(r)}
+  else if(t.dataset.svcedit)editService(t.dataset.svcedit);
+  else if(t.dataset.openman){location.hash='manuals';openManual(t.dataset.openman,1)}
+  else if(t.dataset.openlog){location.hash='forscan';loadSaved(t.dataset.openlog)}
+  else if(t.id==='addCar')openDlg('Add a vehicle',fld('name','Nickname','','text','style="grid-column:1/-1"')+fld('year','Year')+fld('make','Make','Ford')+fld('model','Model','','text','style="grid-column:1/-1"'),async fd=>{if(!fd.name.trim())return false;await db.doc('vehicles/'+uid()).set({name:fd.name.trim(),year:num(fd.year)||'',make:fd.make.trim(),model:fd.model.trim(),order:S.vehicles.length})},'Add');
+  else if(t.classList.contains('cite')){e.preventDefault();const m=S.manuals.find(x=>x.id===t.dataset.man);if(m){location.hash='manuals';openManual(m.id,+t.dataset.pg)}else toast('That manual is no longer here.')}
+});
+
+/* forecast */
+$('#fcGo').onclick=async()=>{
+  const v=veh(cur.arg);if(!v||!sample)return;const out=$('#fcOut');out.innerHTML='<span class="thinking">Claude is reviewing '+esc(v.name)+'…</span>';$('#fcGo').disabled=true;
+  const rem=S.reminders.filter(r=>r.vehicleId===v.id).map(r=>`${r.title}: every ${r.everyMiles||'-'} mi / ${r.everyMonths||'-'} mo; last done ${r.lastDate||'unknown'} at ${r.lastMiles??'unknown'} mi`).join('\n');
+  const hist=historyFor(v.id).slice(0,30).map(h=>`${h.date} ${h.mileage??'?'} mi: ${h.title}${h.parts?' ['+h.parts+']':''}`).join('\n');
+  try{
+    const r=await sample.json(`You are a seasoned mechanic planning upcoming maintenance for a home mechanic (an engineer with a modest set of tools). Today is ${today()}.
+Vehicle: ${ymm(v)||'unknown model'} (nickname "${v.name}"), engine ${v.engine||'unknown'}, current mileage ${v.mileage??'unknown'}${v.mileageDate?' as of '+v.mileageDate:''}.
+Reminders:\n${rem||'none set'}\nService history, newest first:\n${hist||'none recorded'}
+
+Using typical intervals, known weak points for this model and age, and the history, list what is coming up. Reply with only JSON: {"items":[{"item":string,"when":string (e.g. "~92,000 mi" or "spring 2027"),"why":string (one sentence; mention known issues for this model if relevant),"priority":"now"|"soon"|"later"}],"watch":string (one known failure point for this model and year to keep an eye on, one or two sentences)}. At most 7 items. If the year is unknown, say so in "watch" and keep advice general. Don't repeat work done recently.`,{cache:{gcTime:3600000}});
+    const it=Array.isArray(r?.items)?r.items:[];
+    out.innerHTML=it.map(x=>`<div class="fc"><span class="chip ${x.priority==='now'?'bad':x.priority==='soon'?'warn':''}">${esc(x.priority||'')}</span><div><b>${esc(x.item)}</b> <span class="mute">${esc(x.when)}</span><div class="small">${esc(x.why)}</div></div></div>`).join('')+(r?.watch?`<p class="small"><b>Watch:</b> ${esc(r.watch)}</p>`:'')+'<p class="small mute">AI estimate. Check intervals against the owner\'s manual.</p>';
+  }catch(e){out.textContent=aiErr(e)}
+  $('#fcGo').disabled=false;
+};
+function aiErr(e){return({not_granted:'Claude access was declined for this app.',rate_limited:'Claude is busy or a usage limit was reached. Try again in a bit.',invalid_json:'Claude\'s answer came back garbled. Try again.',session_expired:'Please sign in to Claude again.',refused:'Claude declined that request.',cancelled:'Stopped.'})[e?.code]||'Something went wrong reaching Claude. Try again.'}
+
+/* ---------- log ---------- */
+let editingId=null,editingPhotos=[];
+onEnter.log=()=>{if(!$('#lf-date').value)$('#lf-date').value=today();syncRemChecks()};
+function renderLog(){
+  const q=$('#logQ').value.trim().toLowerCase(),fv=$('#logV').value;
+  let rows=[...S.services].sort((a,b)=>String(b.date).localeCompare(a.date));
+  if(fv)rows=rows.filter(s=>s.vehicleId===fv);
+  if(q)rows=rows.filter(s=>[s.title,s.notes,s.category,...(s.parts||[]).flatMap(p=>[p.name,p.pn]),veh(s.vehicleId)?.name].join(' ').toLowerCase().includes(q));
+  $('#logCount').textContent=rows.length+' entr'+(rows.length==1?'y':'ies')+(rows.length?' · '+money(rows.reduce((a,s)=>a+(+s.cost||0),0)):'');
+  $('#logList').innerHTML=rows.length?rows.map(s=>svcRow(s,true,true)).join(''):`<p class="mute">${S.services.length?'Nothing matches.':'Nothing logged yet. Entries appear here as you add them.'}</p>`;
+  if(document.activeElement?.id!=='lf-vehicle')syncRemChecks();
+}
+$('#logQ').addEventListener('input',renderLog);$('#logV').addEventListener('change',renderLog);
+addEventListener('claude:export',e=>e.detail?.setRows?.('#logList',[...S.services].sort((a,b)=>String(b.date).localeCompare(a.date)).map(s=>({Date:s.date,Vehicle:veh(s.vehicleId)?.name||'',Mileage:s.mileage??'',Work:s.title,Type:s.category||'',Parts:(s.parts||[]).map(p=>[p.name,p.pn,p.cost].filter(x=>x!=null&&x!=='').join(' ')).join('; '),Cost:s.cost??'',Hours:s.laborHours??'',Notes:s.notes||''}))));
+let remChecked=new Set();
+function syncRemChecks(){
+  const vid=$('#lf-vehicle').value,v=veh(vid);
+  $$('#lf-rems input').forEach(i=>i.checked?remChecked.add(i.value):remChecked.delete(i.value));
+  const rs=S.reminders.filter(r=>r.vehicleId===vid);
+  $('#lf-rems').innerHTML=rs.length?'<div class="small mute" style="font-weight:600">This job takes care of:</div>'+rs.map(r=>`<label><input type="checkbox" value="${esc(r.id)}"${remChecked.has(r.id)?' checked':''}>${esc(r.title)}</label>`).join(''):'';
+  if(v&&!$('#lf-mileage').value&&!editingId&&v.mileage)$('#lf-mileage').placeholder='Last: '+Math.round(v.mileage).toLocaleString();
+}
+$('#lf-vehicle').addEventListener('change',()=>{remChecked.clear();syncRemChecks()});
+const partsText=ps=>(ps||[]).map(p=>[p.name,p.pn||'',p.cost??''].join(' | ').replace(/( \| )+$/,'')).join('\n');
+function parseParts(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const [name,pn,cost]=l.split('|').map(x=>x.trim());return {name:name||'',pn:pn||'',cost:num(cost)}})}
+function clearLogForm(){editingId=null;editingPhotos=[];$('#logForm').reset();$('#lf-date').value=today();$('#lf-thumbs').innerHTML='';$('#logHead').textContent='Log a job';$('#lfDel').hidden=true;remChecked.clear();syncRemChecks()}
+$('#lfClear').onclick=clearLogForm;
+function editService(id){
+  const s=S.services.find(x=>x.id===id);if(!s)return;location.hash='log';
+  editingId=id;editingPhotos=[...(s.photoIds||[])];
+  $('#lf-vehicle').value=s.vehicleId||'';$('#lf-date').value=s.date||'';$('#lf-mileage').value=s.mileage??'';$('#lf-cat').value=s.category||'Maintenance';
+  $('#lf-title').value=s.title||'';$('#lf-parts').value=partsText(s.parts);$('#lf-cost').value=s.cost??'';$('#lf-hours').value=s.laborHours??'';$('#lf-notes').value=s.notes||'';
+  $('#lf-thumbs').innerHTML=editingPhotos.map(p=>`<img src="/_blob/${esc(encodeURIComponent(p))}" alt="">`).join('');
+  $('#logHead').textContent='Edit entry';$('#lfDel').hidden=false;remChecked.clear();syncRemChecks();window.scrollTo(0,0);
+}
+$('#lf-parts').addEventListener('change',()=>{const sum=parseParts($('#lf-parts').value).reduce((a,p)=>a+(p.cost||0),0);if(sum&&!$('#lf-cost').value)$('#lf-cost').value=sum.toFixed(2)});
+$('#logForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db)return toast('Records are unavailable in this view.');
+  const vid=$('#lf-vehicle').value,v=veh(vid),date=$('#lf-date').value,mileage=num($('#lf-mileage').value);
+  const btn=$('#lfSave');btn.disabled=true;
+  try{
+    const photos=[...editingPhotos];
+    if(assets)for(const f of $('#lf-photos').files){const up=await assets.upload(f);photos.push(up.id)}
+    const parts=parseParts($('#lf-parts').value);
+    const cost=num($('#lf-cost').value)??(parts.reduce((a,p)=>a+(p.cost||0),0)||null);
+    const id=editingId||uid(),old=S.services.find(x=>x.id===id);
+    await db.doc('services/'+id).set({vehicleId:vid,date,mileage,category:$('#lf-cat').value,title:$('#lf-title').value.trim(),parts,cost,laborHours:num($('#lf-hours').value),notes:$('#lf-notes').value.trim(),photoIds:photos,created:old?.created||Date.now(),updated:Date.now()});
+    if(v&&mileage&&(v.mileage==null||mileage>v.mileage))await db.doc('vehicles/'+vid).update({mileage,mileageDate:date});
+    for(const i of $$('#lf-rems input:checked'))await db.doc('reminders/'+i.value).update({lastDate:date,lastMiles:mileage});
+    toast(editingId?'Entry updated':'Saved to '+(v?.name||'the log'));clearLogForm();$('#qfText').value='';$('#qfMsg').textContent='';
+  }catch(err){writeErr(err)}
+  btn.disabled=false;
+});
+let lfDelArm=0;
+$('#lfDel').onclick=async()=>{if(!editingId)return;if(Date.now()-lfDelArm>4000){lfDelArm=Date.now();$('#lfDel').textContent='Tap again to delete';setTimeout(()=>$('#lfDel').textContent='Delete entry',4000);return}
+  try{await db.doc('services/'+editingId).delete();clearLogForm();toast('Entry deleted')}catch(err){writeErr(err)}};
+$('#qfPhoto').addEventListener('change',e=>$('#qfMsg').textContent=e.target.files.length?'Receipt photo attached':'');
+$('#qfGo').onclick=async()=>{
+  const txt=$('#qfText').value.trim(),files=[...$('#qfPhoto').files];if(!sample||(!txt&&!files.length))return toast('Describe the job or add a receipt photo first.');
+  $('#qfGo').disabled=true;$('#qfMsg').textContent='Claude is filling in the form…';
+  const vl=vehicles().map(v=>`${v.id}: "${v.name}" ${ymm(v)}${v.mileage?', last known '+v.mileage+' mi':''}`).join('\n');
+  const rl=S.reminders.map(r=>`${r.id} | ${r.vehicleId} | ${r.title}`).join('\n');
+  try{
+    const r=await sample.json(`Turn a home mechanic's description of a job${files.length?' and the attached photo of a receipt or invoice':''} into a service log entry. Today is ${today()}.
+Vehicles (id: nickname, year make model):\n${vl||'none'}\nMaintenance reminders (id | vehicle id | item):\n${rl||'none'}
+Description: """${txt||'(none, use the photo)'}"""
+Reply with only JSON: {"vehicleId":string|null,"date":"YYYY-MM-DD"|null,"mileage":number|null,"title":string (short, e.g. "Front brake pads and rotors"),"category":"Maintenance"|"Repair"|"Diagnosis"|"Upgrade"|"Inspection","parts":[{"name":string,"pn":string,"cost":number|null}],"cost":number|null (total),"laborHours":number|null,"notes":string (clean, specific, past tense; keep torque specs, readings and observations he mentioned),"reminderIds":[ids of reminders this job completes]}. Use null when unknown and never invent numbers. Match the vehicle by nickname or model. Relative dates like "yesterday" are relative to today.`,files.length?{images:files}:{});
+    if(r.vehicleId&&veh(r.vehicleId))$('#lf-vehicle').value=r.vehicleId;
+    if(r.date)$('#lf-date').value=r.date;
+    if(r.mileage!=null)$('#lf-mileage').value=r.mileage;
+    if(r.category)$('#lf-cat').value=r.category;
+    if(r.title)$('#lf-title').value=r.title;
+    if(Array.isArray(r.parts))$('#lf-parts').value=partsText(r.parts);
+    if(r.cost!=null)$('#lf-cost').value=r.cost;
+    if(r.laborHours!=null)$('#lf-hours').value=r.laborHours;
+    if(r.notes)$('#lf-notes').value=r.notes;
+    remChecked=new Set(Array.isArray(r.reminderIds)?r.reminderIds.map(String):[]);syncRemChecks();
+    $('#qfMsg').textContent='Done. Check the fields, then save.';$('#qfPhoto').value='';
+  }catch(e){$('#qfMsg').textContent=aiErr(e)}
+  $('#qfGo').disabled=false;
+};
+function historyFor(vid){return S.services.filter(s=>s.vehicleId===vid).sort((a,b)=>String(b.date).localeCompare(a.date)).map(s=>({date:s.date,mileage:s.mileage??null,title:s.title,category:s.category,parts:(s.parts||[]).map(p=>p.name+(p.pn?' ('+p.pn+')':'')).join(', '),cost:s.cost??null,notes:(s.notes||'').slice(0,400)}))}
+
+/* exports */
+const csvCell=x=>{const s=String(x??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+function buildCsv(){const rows=[['Date','Vehicle','Mileage','Work','Type','Parts','Cost','Hours','Notes']];
+  for(const s of [...S.services].sort((a,b)=>String(a.date).localeCompare(b.date)))rows.push([s.date,veh(s.vehicleId)?.name||'',s.mileage??'',s.title,s.category||'',(s.parts||[]).map(p=>[p.name,p.pn,p.cost].filter(x=>x!=null&&x!=='').join(' ')).join('; '),s.cost??'',s.laborHours??'',s.notes||'']);
+  return rows.map(r=>r.map(csvCell).join(',')).join('\r\n')}
+function buildReport(vid){
+  const vs=vid?[veh(vid)]:vehicles();
+  const body=vs.filter(Boolean).map(v=>{const hs=historyFor(v.id);return `<h2>${esc(v.name)} — ${esc(ymm(v))}</h2><p>${v.vin?'VIN '+esc(v.vin)+' · ':''}${v.mileage?esc(mi(v.mileage)):''}</p><table><tr><th>Date</th><th>Mileage</th><th>Work</th><th>Parts</th><th>Cost</th></tr>${hs.map(h=>`<tr><td>${esc(h.date)}</td><td>${h.mileage!=null?esc(Math.round(h.mileage).toLocaleString()):''}</td><td>${esc(h.title)}${h.notes?`<br><small>${esc(h.notes)}</small>`:''}</td><td>${esc(h.parts)}</td><td>${h.cost!=null?esc(money(h.cost)):''}</td></tr>`).join('')||'<tr><td colspan="5">No entries</td></tr>'}</table>`}).join('');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Service history</title><style>body{font:14px/1.45 system-ui,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;color:#111}h1{font-size:28px}h2{margin-top:30px;border-bottom:3px solid #c8231b}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}small{color:#555}</style></head><body><h1>Service history — ${esc(garageName())}</h1><p>Prepared ${esc(fmtDay(today()))}. Print or save as PDF from your browser.</p>${body}</body></html>`;
+}
+async function offer(name,data){
+  if(dl){try{await dl.save({filename:name,data});return}catch(e){if(e?.code==='declined')return}}
+  try{await navigator.clipboard.writeText(data);toast('Downloads are not available here, so it was copied to the clipboard.')}catch{toast('Could not export in this view.')}
+}
+$('#expCsv').onclick=()=>offer('service-log-'+today()+'.csv',buildCsv());
+$('#expRep').onclick=()=>offer('service-history-'+today()+'.html',buildReport($('#logV').value));
+
+/* ---------- dictation / speech ---------- */
+let micT=null,micB=null,micBase='';
+function setupDict(){
+  dict.onPartial(({text})=>{if(micT)micT.value=micBase+text});
+  dict.onFinal(({text})=>{if(micT){micBase+=text+' ';micT.value=micBase}});
+  dict.onState(({state})=>{$$('.mic').forEach(b=>{const on=state==='listening'&&b===micB;b.classList.toggle('live',on);b.textContent=on?'Stop':'Speak'});if(state!=='listening')micB=null});
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.mic');if(!b||!dict)return;e.preventDefault();
+  if(micB===b){dict.stop().catch(()=>{});return}
+  micB=b;micT=$('#'+b.dataset.for);micBase=micT.value?micT.value.replace(/\s*$/,' '):'';
+  dict.start().catch(err=>{micB=null;if(err?.code==='not_granted'){dict=null;refreshCaps()}toast('The microphone is not available.')});
+});
+function speak(text){if(!tts)return;tts.speak(text.replace(/\[\[m:[\w-]+:(\d+)\]\]/g,'(page $1)').replace(/[*#`]/g,'').slice(0,2000)).catch(e=>{if(e?.code==='not_granted'){tts=null;refreshCaps()}})}
+
+/* ---------- markdown (escaped first) ---------- */
+function md(src){
+  const lines=esc(src).split('\n');let out='',list=null,para=[],inCode=false,code=[];
+  const inl=s=>s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/\[\[m:([\w-]+):(\d+)\]\]/g,'<a href="#manuals" class="cite" data-man="$1" data-pg="$2">p.&nbsp;$2</a>');
+  const fP=()=>{if(para.length){out+='<p>'+inl(para.join(' '))+'</p>';para=[]}};
+  const fL=()=>{if(list){out+=`<${list.t}>`+list.items.map(i=>'<li>'+inl(i)+'</li>').join('')+`</${list.t}>`;list=null}};
+  for(const l of lines){
+    if(/^\s*```/.test(l)){if(inCode){out+='<pre>'+code.join('\n')+'</pre>';code=[];inCode=false}else{fP();fL();inCode=true}continue}
+    if(inCode){code.push(l);continue}
+    let m;
+    if((m=/^\s*#{1,4}\s+(.*)/.exec(l))){fP();fL();out+='<h4>'+inl(m[1])+'</h4>';continue}
+    if((m=/^\s*[-*•]\s+(.*)/.exec(l))){fP();if(list?.t!=='ul'){fL();list={t:'ul',items:[]}}list.items.push(m[1]);continue}
+    if((m=/^\s*\d+[.)]\s+(.*)/.exec(l))){fP();if(list?.t!=='ol'){fL();list={t:'ol',items:[]}}list.items.push(m[1]);continue}
+    if(!l.trim()){fP();fL();continue}
+    if(list&&/^\s{2,}/.test(l)){list.items[list.items.length-1]+=' '+l.trim();continue}
+    fL();para.push(l);
+  }
+  if(inCode)out+='<pre>'+code.join('\n')+'</pre>';fP();fL();return out;
+}
+
+/* ---------- shop assistant ---------- */
+let chat=[],chatCtl=null;
+function renderAskHead(){if(!chat.length)renderChat()}
+function chatRules(){
+  const sel=veh($('#askV').value);
+  const vl=vehicles().map(v=>`- id ${v.id}: "${v.name}", ${ymm(v)||'model unknown'}${v.year?'':' (year unknown)'}; engine ${v.engine||'unknown'}; ${v.mileage?v.mileage+' mi':'mileage unknown'}${v.vin?'; VIN '+v.vin:''}${v.oil?'; fluids: '+v.oil:''}${v.notes?'; notes: '+v.notes.slice(0,200):''}`).join('\n');
+  const tl=S.tools.filter(t=>t.kind!=='want').map(t=>t.name).join(', ');
+  const ml=S.manuals.map(m=>`- manual id ${m.id}: "${m.title}" for ${veh(m.vehicleId)?.name||'?'}${m.indexed?'':' (not searchable yet)'}`).join('\n');
+  const hasTools=!!limits?.tools;
+  const inlineHist=!hasTools&&sel?'\nRecent service history for '+sel.name+':\n'+historyFor(sel.id).slice(0,15).map(h=>`${h.date} ${h.mileage??'?'} mi: ${h.title}${h.parts?' ['+h.parts+']':''}`).join('\n'):'';
+  return `You are the shop assistant inside "${garageName()}", a private garage app for an engineer in his 50s who does his own repairs on the family's cars with a modest set of tools. Be a sharp, practical mentor: specific, concise and technically precise (real units, connector pins, expected readings and specs where you know them), and honest about uncertainty.
+Diagnosis: ask for the symptoms, codes and conditions you need, then give a short ordered test plan, cheapest and most likely first, using tools he owns. Say when a tool would be worth buying. When he is working through tests, go one step at a time and adjust to his results.
+${hasTools?`Tools: use search_manual to look things up in his uploaded owner's manuals, and service_history or maintenance_status for a vehicle's records. Cite manual facts right after the sentence they support, exactly as [[m:MANUAL_ID:PAGE]] (for example [[m:${S.manuals[0]?.id||'abc123'}:212]]). Never invent manual content; if the manuals don't cover it, say so and answer from general knowledge, flagged as general.`:'You cannot search the manuals in this view; answer from general knowledge and say so for specs.'}
+Safety: mention jack stands, battery disconnect, hot coolant, airbag circuits, fuel pressure and similar when relevant, briefly.
+Format: short paragraphs, numbered steps, **bold** for key values. No filler, no preamble.
+Today: ${today()}.
+Vehicles:\n${vl||'none yet'}
+${sel?`He is asking about "${sel.name}" (id ${sel.id}) unless he says otherwise.`:'No vehicle selected; ask which one if it matters.'}
+Tools he owns: ${tl||'not listed (assume basic hand tools, a jack and stands, a multimeter and an OBD-II adapter with FORScan)'}.
+Manuals:\n${ml||'none uploaded yet'}${inlineHist}`;
+}
+function makeTools(a){
+  const note=s=>{a.status=s;renderChat(true)};
+  return [
+    {name:'search_manual',description:"Keyword search over the owner's manual PDFs he uploaded. Returns up to 6 page excerpts with manualId and page. Use the manual's own wording (e.g. 'engine oil capacity', 'tire pressure', 'fuse box'); try 2-3 phrasings if the first finds nothing.",inputSchema:{type:'object',properties:{query:{type:'string'},vehicleId:{type:'string',description:'Limit to one vehicle (optional)'}},required:['query']},
+     execute:async i=>{note('Searching the manuals for “'+String(i.query||'')+'”…');const r=await searchManuals(String(i.query||''),i.vehicleId?String(i.vehicleId):null);return r.length?r:'No matches. Try different words.'}},
+    {name:'service_history',description:'Past repair and maintenance entries for one vehicle, newest first: date, mileage, title, parts, cost, notes.',inputSchema:{type:'object',properties:{vehicleId:{type:'string'}},required:['vehicleId']},
+     execute:i=>{const v=veh(String(i.vehicleId));if(!v)throw Error('Unknown vehicle id');note('Reading '+v.name+"'s service history…");return historyFor(v.id).slice(0,40)}},
+    {name:'maintenance_status',description:'Maintenance reminders for one vehicle: interval, when last done, due mileage or date, and whether overdue.',inputSchema:{type:'object',properties:{vehicleId:{type:'string'}},required:['vehicleId']},
+     execute:i=>{const v=veh(String(i.vehicleId));if(!v)throw Error('Unknown vehicle id');note('Checking '+v.name+"'s schedule…");return S.reminders.filter(r=>r.vehicleId===v.id).map(r=>{const s=remStatus(r,v);return {item:r.title,everyMiles:r.everyMiles,everyMonths:r.everyMonths,lastDate:r.lastDate,lastMiles:r.lastMiles,dueMiles:s.dueMi,dueDate:s.dueDate?s.dueDate.getFullYear()+'-'+pad(s.dueDate.getMonth()+1)+'-'+pad(s.dueDate.getDate()):null,status:s.f==null?'unknown':s.f>=1?'overdue':s.f>=.85?'due soon':'ok'}})}}
+  ];
+}
+function renderChat(lastOnly){
+  const box=$('#msgs');
+  if(!chat.length){
+    const ns=vehicles().map(v=>v.name);const [a='the Flex',b='the Escape',c='the Edge']=ns;
+    const sg=[`${a} has a check engine light with P0171. Walk me through it.`,`What oil does ${b} take, and how much?`,`Plan a front brake job on ${c}: parts, tools, torque specs.`,`What's the most common thing to go wrong on each of my cars?`];
+    box.innerHTML=`<h2>What are we working on?</h2><p class="mute">Ask about a symptom, a trouble code or a job. Add a photo of a part, a leak or a warning light. The assistant reads your manuals, service history and tool list.</p><div class="sugg">${sg.map(s=>`<button type="button" data-sg="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;return;
+  }
+  const one=m=>m.role==='user'?`<div class="msg u">${esc(m.content).replace(/\n/g,'<br>')}${(m.img||[]).map(u=>`<img src="${esc(u)}" alt="Attached photo">`).join('')}</div>`
+    :`<div class="msg a">${m.content?md(m.content):`<span class="thinking">${esc(m.status||'Thinking…')}</span>`}${m.note?`<div class="small mute">${esc(m.note)}</div>`:''}${m.content&&!m.pending?`<div class="acts">${tts?'<button type="button" data-speak>Read aloud</button>':''}<button type="button" data-copy>Copy</button></div>`:''}</div>`;
+  if(lastOnly&&box.lastElementChild?.classList.contains('a')){box.lastElementChild.outerHTML=one(chat[chat.length-1])}
+  else box.innerHTML=chat.map(one).join('');
+  box.scrollTop=box.scrollHeight;
+}
+$('#msgs').addEventListener('click',e=>{
+  const sg=e.target.closest('[data-sg]');if(sg){$('#askIn').value=sg.dataset.sg;$('#askIn').focus();return}
+  const msgEl=e.target.closest('.msg');if(!msgEl)return;const i=[...$('#msgs').children].indexOf(msgEl),m=chat[i];if(!m)return;
+  if(e.target.closest('[data-speak]'))speak(m.content);
+  if(e.target.closest('[data-copy]'))navigator.clipboard.writeText(m.content).then(()=>toast('Copied'),()=>toast('Could not copy'));
+});
+$('#askPhoto').addEventListener('change',e=>$('#askPh').textContent=e.target.files.length?'Photo attached':'');
+$('#askIn').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#askForm').requestSubmit()}});
+$('#askNew').onclick=()=>{chatCtl?.abort();chat=[];renderChat()};
+$('#askStop').onclick=()=>chatCtl?.abort();
+$('#askForm').addEventListener('submit',async e=>{
+  e.preventDefault();const text=$('#askIn').value.trim();if(!text||!sample||chatCtl)return;
+  const files=[...$('#askPhoto').files],imgs=files.length&&limits?.images?files.slice(0,limits.images.maxCount):null;
+  chat.push({role:'user',content:text+(imgs?`\n\n[${imgs.length} photo attached]`:''),img:imgs?imgs.map(f=>URL.createObjectURL(f)):null});
+  const a={role:'assistant',content:'',pending:true};chat.push(a);
+  $('#askIn').value='';$('#askPhoto').value='';$('#askPh').textContent='';renderChat();
+  const turns=[{role:'user',content:chatRules()},...chat.filter(m=>m!==a&&m.content&&!m.err).slice(-20).map(({role,content})=>({role,content}))];
+  chatCtl=new AbortController();$('#askStop').hidden=false;$('#askSend').disabled=true;
+  try{
+    const o={cache:false,signal:chatCtl.signal,onText:({text})=>{a.content=text;renderChat(true)}};if(limits?.tools)o.tools=makeTools(a);if(imgs)o.images=imgs;
+    const r=await sample(turns,o);
+    a.content=r.text;if(r.truncated)a.note='The answer was cut short. Ask it to continue.';
+  }catch(err){a.content=err?.text||'';if(err?.code!=='cancelled')a.note=aiErr(err);if(!a.content){a.err=true;if(err?.code==='cancelled')a.note='Stopped.'}}
+  a.pending=false;chatCtl=null;$('#askStop').hidden=true;$('#askSend').disabled=!sample;renderChat();
+});
+
+/* ---------- manuals ---------- */
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfP=null;
+function loadPdf(){
+  return pdfP??=new Promise((res,rej)=>{
+    const add=(src,ok)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>rej(Error('PDF reader failed to load'));document.head.append(s)};
+    add(PDFJS+'pdf.worker.min.js',()=>add(PDFJS+'pdf.min.js',()=>{const L=window.pdfjsLib;if(!L)return rej(Error('PDF reader missing'));L.GlobalWorkerOptions.workerSrc=PDFJS+'pdf.worker.min.js';res(L)}));
+  }).catch(e=>{pdfP=null;throw e});
+}
+const pageCache=new Map();
+async function manPages(id){
+  if(pageCache.has(id))return pageCache.get(id);
+  const p=db.collection('manualText').where('manualId','==',id).get().then(snap=>{const out=[];for(const d of snap.docs){const x=d.data();(x.pages||[]).forEach((t,i)=>out[(x.start||1)-1+i]=String(t||''))}return out});
+  pageCache.set(id,p);p.catch(()=>pageCache.delete(id));return p;
+}
+const STOP=new Set('the and for with that this from your you are was what how does can not have has into when then than will its out about which where should there their'.split(' '));
+async function searchManuals(query,vehicleId,manualId){
+  if(!db)return [];
+  const mans=S.manuals.filter(m=>m.indexed&&(!manualId||m.id===manualId)&&(!vehicleId||m.vehicleId===vehicleId));
+  const words=[...new Set(query.toLowerCase().match(/[a-z0-9]{3,}/g)||[])].filter(w=>!STOP.has(w));
+  if(!words.length||!mans.length)return [];
+  const hits=[];
+  for(const m of mans){
+    const pages=await manPages(m.id);
+    pages.forEach((t,i)=>{if(!t)return;const low=t.toLowerCase();let sc=0,hit=0,first=-1;
+      for(const w of words){let c=0,ix=low.indexOf(w);if(ix>=0){hit++;if(first<0)first=ix}while(ix>=0&&c<40){c++;ix=low.indexOf(w,ix+w.length)}sc+=Math.log(1+c)}
+      if(hit)hits.push({m,page:i+1,score:sc*hit*hit,first,t})});
+  }
+  hits.sort((a,b)=>b.score-a.score);
+  return hits.slice(0,6).map(h=>({manualId:h.m.id,manual:h.m.title,page:h.page,text:h.t.slice(Math.max(0,h.first-300),h.first+1200)}));
+}
+function renderManuals(){
+  const vs=vehicles();
+  const html=vs.map(v=>{const ms=S.manuals.filter(m=>m.vehicleId===v.id);return ms.map(m=>`<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">${esc(v.name)}${m.pages?' · '+m.pages+' pages':''}${m.indexed?'':' · not searchable yet'}</div></div><div class="row" style="gap:2px"><button class="ghost" data-openman="${esc(m.id)}">Open</button><button class="ghost" data-delman="${esc(m.id)}" aria-label="Delete ${esc(m.title)}">Delete</button></div></div>`).join('')}).join('');
+  $('#manList').innerHTML=html||`<p class="mute">No manuals yet.${assets?' Add the first one below.':''}</p>`;
+}
+let manDelArm={};
+$('#manList').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-delman]');if(!b)return;const id=b.dataset.delman,m=S.manuals.find(x=>x.id===id);if(!m)return;
+  if(Date.now()-(manDelArm[id]||0)>4000){manDelArm[id]=Date.now();b.textContent='Tap again';setTimeout(()=>b.textContent='Delete',4000);return}
+  try{const snap=await db.collection('manualText').where('manualId','==',id).get();for(const d of snap.docs)await db.doc('manualText/'+d.id).delete();await db.doc('manuals/'+id).delete();if(assets&&m.assetId)await assets.delete(m.assetId).catch(()=>{});pageCache.delete(id);toast('Manual deleted')}catch(err){writeErr(err)}
+});
+$('#manForm').addEventListener('submit',async e=>{
+  e.preventDefault();const f=$('#mf-file').files[0],vid=$('#mf-vehicle').value,title=$('#mf-title').value.trim();
+  if(!f||!vid||!title||!assets||!db)return;
+  const bar=$('#mfBar'),msg=$('#mfMsg'),btn=e.target.querySelector('button');$('#mfProg').hidden=false;btn.disabled=true;
+  const set=(p,t)=>{bar.style.width=(p*100).toFixed(1)+'%';msg.textContent=t};
+  try{
+    set(.02,'Uploading '+(f.size/1048576).toFixed(1)+' MB…');
+    const up=await assets.upload(new Blob([f],{type:'application/pdf'}));
+    const id=uid();
+    await db.doc('manuals/'+id).set({vehicleId:vid,title,assetId:up.id,size:f.size,created:Date.now(),pages:0,indexed:false});
+    set(.1,'Opening the PDF…');
+    const L=await loadPdf();const pdf=await L.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;
+    const n=pdf.numPages;let chunk=[],start=1,k=0;
+    for(let p=1;p<=n;p++){
+      const pg=await pdf.getPage(p),tc=await pg.getTextContent();let s='';
+      for(const it of tc.items){s+=it.str;s+=it.hasEOL?'\n':' '}
+      chunk.push(s.replace(/[ \t]+/g,' ').replace(/\n\s*\n+/g,'\n').trim().slice(0,7000));pg.cleanup();
+      if(chunk.length===10||p===n){await db.doc('manualText/'+id+'_'+(k++)).set({manualId:id,vehicleId:vid,start,pages:chunk});start=p+1;chunk=[]}
+      set(.1+.9*p/n,`Reading page ${p} of ${n}…`);
+    }
+    await db.doc('manuals/'+id).update({pages:n,chunks:k,indexed:true});
+    set(1,`Done: ${n} pages are searchable.`);e.target.reset();pdf.destroy();
+  }catch(err){msg.textContent=err?.message||'Upload failed';if(err?.code)writeErr(err)}
+  btn.disabled=false;
+});
+const MV={m:null,pdf:null,loaded:null,page:1,zoom:1,task:null};
+async function openManual(id,page=1){
+  const m=S.manuals.find(x=>x.id===id);if(!m)return;
+  MV.m=m;MV.page=page;$('#mvTitle').textContent=m.title;$('#mvEmpty').hidden=true;$('#mvHits').innerHTML='';$('#maOut').innerHTML='';
+  try{
+    const L=await loadPdf();
+    if(MV.loaded!==id){$('#mvOf').textContent='loading…';MV.pdf?.destroy();MV.pdf=await L.getDocument({url:'/_blob/'+encodeURIComponent(m.assetId)}).promise;MV.loaded=id}
+    drawPage();
+  }catch(err){$('#mvEmpty').hidden=false;$('#mvEmpty').innerHTML=`The PDF viewer couldn't load here. <a href="/_blob/${esc(encodeURIComponent(m.assetId))}" target="_blank" rel="noopener">Open the PDF directly</a> (page ${esc(page)}).`}
+}
+async function drawPage(){
+  if(!MV.pdf)return;const n=MV.pdf.numPages;MV.page=Math.min(n,Math.max(1,MV.page|0||1));
+  $('#mvPage').value=MV.page;$('#mvOf').textContent='of '+n;
+  const pg=await MV.pdf.getPage(MV.page),w=$('#mvWrap').clientWidth-4,vp1=pg.getViewport({scale:1}),sc=w/vp1.width*MV.zoom,dpr=devicePixelRatio||1,vp=pg.getViewport({scale:sc*dpr});
+  const cv=$('#mvCanvas');cv.width=vp.width;cv.height=vp.height;cv.style.width=(vp.width/dpr)+'px';
+  MV.task?.cancel();MV.task=pg.render({canvasContext:cv.getContext('2d'),viewport:vp});MV.task.promise.catch(()=>{});
+}
+$('#mvPrev').onclick=()=>{MV.page--;drawPage()};$('#mvNext').onclick=()=>{MV.page++;drawPage()};
+$('#mvPage').addEventListener('change',e=>{MV.page=+e.target.value;drawPage()});
+$('#mvZoom').onclick=()=>{MV.zoom=MV.zoom>=2?1:MV.zoom+.5;$('#mvZoom').textContent=MV.zoom>1?'Zoom '+MV.zoom+'×':'Zoom';drawPage()};
+let findT;
+$('#mvFind').addEventListener('input',e=>{clearTimeout(findT);findT=setTimeout(async()=>{
+  const q=e.target.value.trim().toLowerCase();if(!MV.m||q.length<3){$('#mvHits').innerHTML='';return}
+  const pages=await manPages(MV.m.id),hits=[];pages.forEach((t,i)=>{if(t&&t.toLowerCase().includes(q))hits.push(i+1)});
+  $('#mvHits').innerHTML=hits.length?'<span class="mute">Found on:</span>'+hits.slice(0,30).map(p=>`<button class="ghost" data-pg="${p}" style="min-height:36px;padding:0 6px">${p}</button>`).join(''):'<span class="mute">Not found.</span>';
+},300)});
+$('#mvHits').addEventListener('click',e=>{const b=e.target.closest('[data-pg]');if(b){MV.page=+b.dataset.pg;drawPage()}});
+$('#maForm').addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('#maQ').value.trim(),m=MV.m,out=$('#maOut');if(!q||!sample)return;
+  if(!m)return out.textContent='Open a manual first.';if(!m.indexed)return out.textContent='This manual is still being read.';
+  out.innerHTML='<span class="thinking">Searching the manual…</span>';
+  const ctl=new AbortController();
+  try{
+    let opts={signal:ctl.signal,onText:({text})=>{out.innerHTML=md(text)}},prompt=`Answer a question from the owner's manual "${m.title}" (manual id ${m.id}). Use only what the manual says. Cite each fact right after it as [[m:${m.id}:PAGE]]. Be concise; give steps as a numbered list. If the manual doesn't cover it, say so plainly.\nQuestion: ${q}`;
+    if(limits?.tools){opts.tools=[{name:'search_manual',description:'Keyword search of this manual. Returns page excerpts with page numbers. Try 2-3 phrasings using the manual\'s own wording.',inputSchema:{type:'object',properties:{query:{type:'string'}},required:['query']},execute:async i=>{const r=await searchManuals(String(i.query||''),null,m.id);return r.length?r.map(({page,text})=>({page,text})):'No matches. Try other words.'}}];opts.cache=false}
+    else{const r=await searchManuals(q,null,m.id);prompt+='\n\nExcerpts:\n'+r.map(h=>`[page ${h.page}] ${h.text}`).join('\n\n')}
+    const r=await sample(prompt,opts);out.innerHTML=md(r.text);
+  }catch(err){out.textContent=err?.text?'':aiErr(err);if(err?.text)out.innerHTML=md(err.text)}
+});
+addEventListener('resize',()=>{if(cur.v==='manuals'&&MV.pdf){clearTimeout(MV.rt);MV.rt=setTimeout(drawPage,200)}});
+
+/* ---------- FORScan ---------- */
+const PAL=['#d0352b','#2f6fd1','#1f9e6b','#c27c00','#8e4fc9','#0f9bb0','#d14f8f','#6b7d1f','#7a5a3a','#4b5bd6'];
+let LOG=null,sel=new Set(),VW={t0:0,t1:1},HL=[],cursorT=null,drag=null;
+const allCh=()=>LOG?LOG.ch.concat(LOG.der):[];
+function parseLog(text,name){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim());
+  const cnt=c=>lines.slice(0,30).reduce((a,l)=>a+l.split(c).length-1,0);
+  const d=[';',',','\t'].sort((a,b)=>cnt(b)-cnt(a))[0];
+  const split=l=>l.split(d).map(s=>s.trim().replace(/^"|"$/g,''));
+  const toN=s=>s===''||s==null?NaN:+(d===';'?String(s).replace(',','.'):s);
+  const isNum=s=>isFinite(toN(s));
+  let h=-1;
+  for(let i=0;i<Math.min(lines.length-1,60);i++){const f=split(lines[i]);if(f.length>=2&&f.filter(isNum).length<f.length/2){const g=split(lines[i+1]);if(g.filter(isNum).length>=Math.max(2,g.length/3)){h=i;break}}}
+  if(h<0)throw Error('No header row found. Is this a FORScan CSV export?');
+  const hdr=split(lines[h]);
+  const cols=hdr.map(x=>{const m=/^(.*?)\s*[([]([^)\]]*)[)\]]\s*$/.exec(x);return {name:((m?m[1]:x)||'Column').trim(),unit:m?m[2].trim():''}});
+  let ti=hdr.findIndex(x=>/time/i.test(x));if(ti<0)ti=0;
+  const t=[],vals=cols.map(()=>[]);
+  for(let i=h+1;i<lines.length;i++){const r=split(lines[i]);const tv=toN(r[ti]);if(!isFinite(tv))continue;t.push(tv);for(let j=0;j<cols.length;j++)if(j!==ti)vals[j].push(toN(r[j]))}
+  if(t.length<2)throw Error('The file has fewer than two data rows.');
+  const dts=[];for(let i=1;i<Math.min(t.length,500);i++)dts.push(t[i]-t[i-1]);dts.sort((a,b)=>a-b);
+  const ms=/^ms$|msec/i.test(cols[ti].unit)||/\(ms\)/i.test(hdr[ti])||dts[dts.length>>1]>=20;
+  const t0=t[0],ts=t.map(x=>(x-t0)/(ms?1000:1));
+  const ch=[],seen={};
+  cols.forEach((c,j)=>{if(j===ti)return;const v=vals[j];let last=NaN,any=false;for(let i=0;i<v.length;i++){if(isFinite(v[i])){last=v[i];any=true}else v[i]=last}
+    if(any){let nm=c.name;if(seen[nm])nm+=' '+(++seen[nm]);else seen[nm]=1;ch.push({name:nm,unit:c.unit,v})}});
+  return {name,t:ts,ch,der:[]};
+}
+function sampleLog(){
+  const n=6000,t=[],C={};const add=(k,u)=>C[k]={name:k,unit:u,v:[]};
+  add('Engine RPM','rpm');add('Vehicle speed','mph');add('Coolant temp','°F');add('STFT B1','%');add('LTFT B1','%');add('MAF','g/s');add('Throttle position','%');add('O2 B1S1','V');add('Engine load','%');
+  let ect=72,seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647-.5;
+  for(let i=0;i<n;i++){
+    const s=i*.1;t.push(s);
+    const sp=s<40?0:s<380?Math.max(0,45+18*Math.sin(s/37)+10*Math.sin(s/11)):s<450?0:Math.max(0,30+12*Math.sin(s/23));
+    const idle=sp<1,rpm=idle?(680+20*rnd()+(s>380&&s<450?40*Math.sin(s*3):0)):(900+sp*31+120*Math.sin(s/5)+30*rnd());
+    ect+=(197-ect)*.0009+(ect>196?-.02:0);
+    const tp=idle?1.5:8+sp*.32+6*Math.sin(s/5);
+    const leak=s>380&&s<450?14+3*Math.sin(s):0;
+    const stft=(rnd()*6)+leak;
+    C['Engine RPM'].v.push(rpm);C['Vehicle speed'].v.push(sp);C['Coolant temp'].v.push(ect);C['STFT B1'].v.push(stft);C['LTFT B1'].v.push(2.3+(s>400?.8:0));
+    C['MAF'].v.push(rpm/1000*3.1*(.3+tp/50)+rnd()*.3);C['Throttle position'].v.push(tp);C['O2 B1S1'].v.push(ect<150?.45:.45+.4*Math.sin(s*(idle?2.4:6))+rnd()*.05);C['Engine load'].v.push(idle?22+rnd()*2:25+tp*.9);
+  }
+  return {name:'Sample drive (made-up data)',t,ch:Object.values(C),der:[],sample:true};
+}
+function setLog(L){
+  LOG=L;HL=[];cursorT=null;sel=new Set(L.ch.slice(0,4).map(c=>c.name));VW={t0:0,t1:L.t[L.t.length-1]||1};
+  $('#fsName').textContent=L.name+' · '+L.t.length.toLocaleString()+' samples · '+fmtT(VW.t1)+' · '+L.ch.length+' channels';$('#fsAiOut').innerHTML='';
+  renderChans();drawChart();
+}
+const fmtT=s=>s>=60?Math.floor(s/60)+'m '+String(Math.round(s%60)).padStart(2,'0')+'s':s.toFixed(1)+'s';
+const fmtV=v=>!isFinite(v)?'—':Math.abs(v)>=1000?Math.round(v).toLocaleString():Math.abs(v)>=100?v.toFixed(0):Math.abs(v)>=10?v.toFixed(1):v.toFixed(2);
+function renderChans(){
+  const cs=allCh();
+  $('#fsChans').innerHTML=cs.length?cs.map((c,i)=>`<label><input type="checkbox" data-ch="${esc(c.name)}"${sel.has(c.name)?' checked':''}><span class="sw" style="background:${PAL[i%PAL.length]}"></span><span>${esc(c.name)}${c.unit?` <span class="mute small">${esc(c.unit)}</span>`:''}${c.expr?' <span class="chip">calc</span>':''}</span></label>`).join(''):'<span class="small mute">No log loaded.</span>';
+}
+$('#fsChans').addEventListener('change',e=>{const n=e.target.dataset.ch;if(n==null)return;e.target.checked?sel.add(n):sel.delete(n);drawChart()});
+function lb(a,x){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;a[m]<x?lo=m+1:hi=m}return lo}
+const cv=$('#fsCanvas');
+const PL=10,PR=10;
+function lanes(){return allCh().map((c,i)=>({c,col:PAL[i%PAL.length]})).filter(x=>sel.has(x.c.name))}
+function drawChart(){
+  const ctx=cv.getContext('2d'),W=cv.clientWidth||600,dpr=devicePixelRatio||1;
+  const ln=lanes(),LH=ln.length?Math.max(64,Math.min(118,480/ln.length)):0,AX=26,H=LOG?Math.max(120,ln.length*LH+AX):0;
+  cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+  renderStats(ln);if(!LOG)return;
+  const cs=getComputedStyle(cv),ink=cs.color,mute=getComputedStyle($('#fsWin')).color,lineC='rgba(128,128,128,.3)';
+  const t=LOG.t,i0=Math.max(0,lb(t,VW.t0)-1),i1=Math.min(t.length,lb(t,VW.t1)+1),span=VW.t1-VW.t0||1,X=x=>PL+(x-VW.t0)/span*(W-PL-PR);
+  for(const h of HL){ctx.fillStyle='rgba(255,212,0,.28)';ctx.fillRect(X(h.t0),0,Math.max(2,X(h.t1)-X(h.t0)),H-AX)}
+  ctx.font='600 13px Barlow,sans-serif';
+  ln.forEach(({c,col},k)=>{
+    const y0=k*LH+4,hgt=LH-10;let mn=Infinity,mx=-Infinity;
+    for(let i=i0;i<i1;i++){const v=c.v[i];if(v<mn)mn=v;if(v>mx)mx=v}
+    if(!isFinite(mn)){mn=0;mx=1}if(mx-mn<1e-9){mx+=1;mn-=1}const pd=(mx-mn)*.08;mn-=pd;mx+=pd;
+    const Y=v=>y0+hgt-(v-mn)/(mx-mn)*hgt;
+    ctx.strokeStyle=lineC;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,(k+1)*LH-.5);ctx.lineTo(W,(k+1)*LH-.5);ctx.stroke();
+    ctx.strokeStyle=col;ctx.lineWidth=1.6;ctx.beginPath();let pen=false;
+    const n=i1-i0;
+    if(n<=W*2){for(let i=i0;i<i1;i++){const v=c.v[i];if(!isFinite(v)){pen=false;continue}const x=X(t[i]),y=Y(v);pen?ctx.lineTo(x,y):ctx.moveTo(x,y);pen=true}}
+    else{let px=-1,lo=0,hi=0,has=false;const flush=()=>{if(!has)return;const yl=Y(lo),yh=Y(hi);pen?ctx.lineTo(px,yl):ctx.moveTo(px,yl);ctx.lineTo(px,yh);pen=true};
+      for(let i=i0;i<i1;i++){const x=Math.round(X(t[i])),v=c.v[i];if(x!==px){flush();px=x;has=false}if(!isFinite(v)){flush();has=false;pen=false;continue}if(!has){lo=hi=v;has=true}else{if(v<lo)lo=v;if(v>hi)hi=v}}flush()}
+    ctx.stroke();
+    let lab=c.name+(c.unit?' ('+c.unit+')':'');
+    if(cursorT!=null){const j=Math.min(t.length-1,lb(t,cursorT));lab+='  '+fmtV(c.v[j])}
+    ctx.fillStyle=col;ctx.fillText(lab,PL,y0+12);
+    ctx.fillStyle=mute;ctx.textAlign='right';ctx.fillText(fmtV(mx-pd),W-PR,y0+12);ctx.fillText(fmtV(mn+pd),W-PR,y0+hgt);ctx.textAlign='left';
+  });
+  const ay=H-AX;ctx.fillStyle=mute;ctx.font='13px Barlow,sans-serif';
+  const raw=span/Math.max(2,W/90),p10=10**Math.floor(Math.log10(raw)),step=[1,2,5,10].map(m=>m*p10).find(s=>s>=raw)||raw;
+  ctx.textAlign='center';for(let s=Math.ceil(VW.t0/step)*step;s<=VW.t1;s+=step){const x=X(s);ctx.fillRect(x,ay,1,5);ctx.fillText(fmtT(s),x,ay+19)}ctx.textAlign='left';
+  if(cursorT!=null&&cursorT>=VW.t0&&cursorT<=VW.t1){ctx.fillStyle=ink;ctx.fillRect(X(cursorT),0,1,ay)}
+  if(drag&&drag.x1!=null){ctx.fillStyle='rgba(127,127,127,.25)';ctx.fillRect(Math.min(drag.x0,drag.x1),0,Math.abs(drag.x1-drag.x0),ay)}
+}
+function renderStats(ln){
+  const tb=$('#fsStats');if(!LOG||!ln.length){tb.innerHTML='';return}
+  const t=LOG.t,i0=lb(t,VW.t0),i1=lb(t,VW.t1+1e-9),j=cursorT!=null?Math.min(t.length-1,lb(t,cursorT)):null;
+  $('#fsWin').textContent=`Showing ${fmtT(VW.t0)} – ${fmtT(VW.t1)}. Drag across the chart to zoom, double-click to reset.`;
+  tb.innerHTML='<thead><tr><th>Channel</th><th>Min</th><th>Max</th><th>Avg</th>'+(j!=null?`<th>At ${fmtT(t[j])}</th>`:'')+'</tr></thead><tbody>'+ln.map(({c})=>{let mn=Infinity,mx=-Infinity,s=0,k=0;for(let i=i0;i<i1;i++){const v=c.v[i];if(!isFinite(v))continue;if(v<mn)mn=v;if(v>mx)mx=v;s+=v;k++}
+    return `<tr><td>${esc(c.name)}${c.unit?' <span class="mute">'+esc(c.unit)+'</span>':''}</td><td>${fmtV(mn)}</td><td>${fmtV(mx)}</td><td>${fmtV(k?s/k:NaN)}</td>${j!=null?`<td>${fmtV(c.v[j])}</td>`:''}</tr>`}).join('')+'</tbody>';
+}
+const ro=new ResizeObserver(()=>{if(cur.v==='forscan')drawChart()});ro.observe(cv);
+const tAt=x=>VW.t0+(x-PL)/((cv.clientWidth||1)-PL-PR)*(VW.t1-VW.t0);
+cv.addEventListener('pointerdown',e=>{if(!LOG)return;drag={x0:e.offsetX,x1:null,id:e.pointerId}});
+cv.addEventListener('pointermove',e=>{if(!LOG)return;if(drag&&Math.abs(e.offsetX-drag.x0)>6){if(drag.x1==null)cv.setPointerCapture(drag.id);drag.x1=e.offsetX}cursorT=tAt(e.offsetX);drawChart()});
+cv.addEventListener('pointerup',e=>{if(!LOG||!drag)return;const d=drag;drag=null;if(d.x1!=null){const a=tAt(Math.min(d.x0,d.x1)),b=tAt(Math.max(d.x0,d.x1));if(b-a>.05)VW={t0:Math.max(0,a),t1:Math.min(LOG.t[LOG.t.length-1],b)}}else cursorT=tAt(e.offsetX);drawChart()});
+cv.addEventListener('pointercancel',()=>{drag=null;drawChart()});
+cv.addEventListener('dblclick',()=>{if(LOG){VW={t0:0,t1:LOG.t[LOG.t.length-1]};drawChart()}});
+$('#fsReset').onclick=()=>{if(LOG){VW={t0:0,t1:LOG.t[LOG.t.length-1]};HL=[];drawChart()}};
+$('#fsOut').onclick=()=>{if(!LOG)return;const m=(VW.t0+VW.t1)/2,h=VW.t1-VW.t0,end=LOG.t[LOG.t.length-1];VW={t0:Math.max(0,m-h),t1:Math.min(end,m+h)};drawChart()};
+$('#fsFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{setLog(parseLog(await f.text(),f.name.replace(/\.(csv|txt)$/i,'')));toast('Log loaded')}catch(err){toast(err.message)}e.target.value=''});
+$('#fsSample').onclick=()=>{setLog(sampleLog());toast('Loaded a made-up sample drive. Try "Analyze log".')};
+onEnter.forscan=()=>{if(!LOG)setLog(sampleLog());else drawChart()};
+
+/* expression calculator */
+function compileExpr(src,chans){
+  let i=0;const s=src;const ws=()=>{while(/\s/.test(s[i]||''))i++};const peek=()=>{ws();return s[i]};
+  const FN={abs:Math.abs,sqrt:Math.sqrt,log:Math.log,exp:Math.exp,round:Math.round,min:Math.min,max:Math.max,gt:(a,b)=>a>b?1:0,lt:(a,b)=>a<b?1:0,when:(c,v)=>c>0?v:NaN};
+  function prim(){ws();const c=s[i];
+    if(c==='('){i++;const e=add();ws();if(s[i++]!==')')throw Error('Missing )');return e}
+    if(c==='-'){i++;const e=pw();return k=>-e(k)}
+    if(c==='['){const j=s.indexOf(']',i);if(j<0)throw Error('Missing ]');const nm=s.slice(i+1,j).trim().toLowerCase();i=j+1;const ch=chans.find(x=>x.name.toLowerCase()===nm);if(!ch)throw Error('No channel named "'+nm+'"');const v=ch.v;return k=>v[k]}
+    const m=/^(\d+\.?\d*(e[-+]?\d+)?|\.\d+)/i.exec(s.slice(i));if(m){i+=m[0].length;const n=+m[0];return ()=>n}
+    const f=/^([a-z]+)\s*\(/i.exec(s.slice(i));if(f){const fn=FN[f[1].toLowerCase()];if(!fn)throw Error('Unknown function '+f[1]);i+=f[0].length;const args=[add()];while(peek()===','){i++;args.push(add())}ws();if(s[i++]!==')')throw Error('Missing )');return k=>fn(...args.map(a=>a(k)))}
+    throw Error(c==null?'Expression ends too early':'Unexpected "'+c+'"');
+  }
+  function pw(){const a=prim();if(peek()==='^'){i++;const b=pw();return k=>a(k)**b(k)}return a}
+  function mul(){let a=pw();for(;;){const c=peek();if(c==='*'||c==='/'){i++;const b=pw(),x=a;a=c==='*'?k=>x(k)*b(k):k=>x(k)/b(k)}else return a}}
+  function add(){let a=mul();for(;;){const c=peek();if(c==='+'||c==='-'){i++;const b=mul(),x=a;a=c==='+'?k=>x(k)+b(k):k=>x(k)-b(k)}else return a}}
+  const e=add();ws();if(i<s.length)throw Error('Unexpected "'+s[i]+'"');return e;
+}
+function addDerived(name,expr){
+  name=String(name||'').trim();expr=String(expr||'').trim();if(!name||!expr)throw Error('Use the form: Name = expression');
+  const f=compileExpr(expr,allCh().filter(c=>c.name!==name)),n=LOG.t.length,v=new Array(n);for(let k=0;k<n;k++){const x=f(k);v[k]=isFinite(x)?x:NaN}
+  LOG.der=LOG.der.filter(c=>c.name!==name);LOG.der.push({name,unit:'',v,expr});sel.add(name);
+}
+$('#fsDer').addEventListener('submit',e=>{e.preventDefault();if(!LOG)return;const s=$('#fsExpr').value,k=s.indexOf('=');
+  try{if(k<0)throw Error('Use the form: Name = expression');addDerived(s.slice(0,k),s.slice(k+1));$('#fsDerMsg').textContent='Added.';$('#fsExpr').value='';renderChans();drawChart()}catch(err){$('#fsDerMsg').textContent=err.message}});
+$('#fsDerMsg').textContent='Use [Channel name], + − × ÷ ^, and abs sqrt min max. when(gt([Engine RPM],2000),[STFT B1]) keeps only samples above 2000 rpm.';
+
+function chStats(c,i0=0,i1=LOG.t.length){let mn=Infinity,mx=-Infinity,s=0,k=0;for(let i=i0;i<i1;i++){const v=c.v[i];if(!isFinite(v))continue;if(v<mn)mn=v;if(v>mx)mx=v;s+=v;k++}return {mn,mx,avg:k?s/k:NaN}}
+const r3=v=>isFinite(v)?+v.toPrecision(4):null;
+$('#fsAskF').addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('#fsAsk').value.trim(),out=$('#fsAiOut');if(!q||!LOG||!sample)return;
+  out.innerHTML='<span class="thinking">Claude is setting up the plot…</span>';
+  const list=allCh().map(c=>{const s=chStats(c);return `${c.name}${c.unit?' ('+c.unit+')':''}: min ${r3(s.mn)} max ${r3(s.mx)}`}).join('\n');
+  try{
+    const r=await sample.json(`You control a plotting tool for an OBD-II data log exported from FORScan. Log length ${LOG.t[LOG.t.length-1].toFixed(1)} s. Channels:\n${list}\n\nRequest: "${q}"\n\nReply with only JSON: {"show":[exact channel names to display, existing or new derived ones],"derived":[{"name":string,"expr":string}],"range":{"t0":seconds,"t1":seconds} or null,"note":"one short sentence saying what you did"}.
+Expressions reference channels as [Exact Channel Name] and support + - * / ^, parentheses, abs sqrt log exp round min max, gt(a,b) and lt(a,b) returning 1 or 0, and when(cond,value) which keeps value where cond>0 and blanks it elsewhere (use this for filters like "only above 2000 rpm"). Add derived channels only when the request needs a calculation or filter. If a requested channel doesn't exist, pick the closest one and say so in note.`);
+    const errs=[];for(const d of (Array.isArray(r.derived)?r.derived:[])){try{addDerived(d.name,d.expr)}catch(err){errs.push(d.name+': '+err.message)}}
+    const names=new Set(allCh().map(c=>c.name)),show=(Array.isArray(r.show)?r.show:[]).map(String).filter(n=>names.has(n));
+    if(show.length)sel=new Set(show);
+    if(r.range&&isFinite(r.range.t0)&&isFinite(r.range.t1)&&r.range.t1>r.range.t0)VW={t0:Math.max(0,+r.range.t0),t1:Math.min(LOG.t[LOG.t.length-1],+r.range.t1)};
+    renderChans();drawChart();
+    out.innerHTML=`<p style="margin:0">${esc(r.note||'Done.')}</p>${errs.length?`<p class="small mute">${esc(errs.join('; '))}</p>`:''}`;
+  }catch(err){out.textContent=aiErr(err)}
+});
+$('#fsAnalyze').onclick=async()=>{
+  if(!LOG||!sample)return;const out=$('#fsAiOut'),btn=$('#fsAnalyze');btn.disabled=true;
+  out.innerHTML='<span class="thinking">Claude is reading the whole log. This takes up to a minute…</span>';
+  const T=LOG.t[LOG.t.length-1],NB=48,bw=T/NB,v=veh($('#fsVeh').value);
+  const data=allCh().slice(0,24).map(c=>{const s=chStats(c),b=[];for(let k=0;k<NB;k++){const i0=lb(LOG.t,k*bw),i1=lb(LOG.t,(k+1)*bw);b.push(r3(chStats(c,i0,Math.max(i1,i0+1)).avg))}return `${c.name} [${c.unit||'?'}] min ${r3(s.mn)} max ${r3(s.mx)} avg ${r3(s.avg)} | ${b.join(',')}`}).join('\n');
+  try{
+    const r=await sample.json(`You are an experienced automotive diagnostic engineer reviewing an OBD-II data log exported from FORScan. Vehicle: ${v?ymm(v)+(v.engine?' '+v.engine:''):'not specified'}. Duration ${T.toFixed(0)} s, ${LOG.t.length} samples.
+For each channel: unit, min, max, average, then ${NB} time-bucket averages (each ${bw.toFixed(1)} s wide; bucket 0 starts at t=0).
+${data}
+
+Say what looks normal and flag anything abnormal: fuel trims beyond about ±10%, lean or rich bias, slow or stuck O2 switching, coolant not reaching operating temperature, idle instability, MAF or load inconsistent with RPM and throttle, misfire signs, and so on. Relate channels to each other. Say plainly when data is insufficient. Reply with only JSON: {"summary":"2-3 sentences","findings":[{"title":string,"detail":"2-4 sentences with the numbers","severity":"ok"|"watch"|"problem","channels":[exact channel names],"t0":seconds or null,"t1":seconds or null}],"nextSteps":[short strings]}. Three to six findings.`,{modelTier:'complex'});
+    const F=Array.isArray(r.findings)?r.findings:[];
+    out.innerHTML=`<p style="margin-top:0">${esc(r.summary||'')}</p>`+F.map((f,i)=>`<button type="button" class="find ${f.severity==='problem'?'problem':f.severity==='watch'?'watch':''}" data-f="${i}"><b>${esc(f.title)}</b>${f.t0!=null?` <span class="small mute">${esc(fmtT(+f.t0||0))}–${esc(fmtT(+f.t1||0))} · tap to show</span>`:''}<div class="small">${esc(f.detail)}</div></button>`).join('')+((r.nextSteps||[]).length?`<h4>Next steps</h4><ul>${r.nextSteps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:'')+(LOG.sample?'<p class="small mute">This is the made-up sample log, with a fake vacuum-leak-style trim spike planted around 6½ minutes.</p>':'');
+    out.onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=F[+b.dataset.f],names=new Set(allCh().map(c=>c.name)),cs=(f.channels||[]).map(String).filter(n=>names.has(n));if(cs.length)sel=new Set(cs);
+      if(f.t0!=null&&f.t1!=null){const a=+f.t0,z=+f.t1,p=Math.max(5,(z-a)*.5);HL=[{t0:a,t1:z}];VW={t0:Math.max(0,a-p),t1:Math.min(T,z+p)}}renderChans();drawChart();cv.scrollIntoView({behavior:'smooth',block:'center'})};
+  }catch(err){out.textContent=aiErr(err)}
+  btn.disabled=false;
+};
+function renderSaved(){
+  const s=$('#fsSaved'),sig=S.logIndex.map(l=>l.id).join();if(s.dataset.sig!==sig){s.dataset.sig=sig;s.innerHTML='<option value="">Saved logs…</option>'+[...S.logIndex].sort((a,b)=>String(b.date).localeCompare(a.date)).map(l=>`<option value="${esc(l.id)}">${esc(veh(l.vehicleId)?.name||'')} · ${esc(l.name)}</option>`).join('')}
+  s.hidden=!S.logIndex.length;
+}
+$('#fsSaved').addEventListener('change',e=>{if(e.target.value)loadSaved(e.target.value);e.target.value=''});
+async function loadSaved(id){
+  if(!db)return;try{const d=await db.doc('logs/'+id).get();if(!d.exists)return toast('That log is missing.');const x=d.data();
+    setLog({name:String(x.name||'Saved log'),t:[...x.t],ch:(x.ch||[]).map(c=>({name:String(c.name),unit:String(c.unit||''),v:c.v.map(v=>v==null?NaN:v)})),der:[]});if(x.vehicleId)$('#fsVeh').value=x.vehicleId}catch(err){toast('Could not load the log.')}
+}
+$('#fsSave').onclick=async()=>{
+  if(!LOG||!db)return;const vid=$('#fsVeh').value;if(!vid)return toast('Pick the vehicle this log came from.');
+  const n=LOG.t.length,chs=LOG.ch;let step=Math.max(1,Math.ceil(n*(chs.length+1)/22000)),doc;
+  for(;;){const idx=[];for(let i=0;i<n;i+=step)idx.push(i);
+    doc={vehicleId:vid,name:LOG.name,date:today(),t:idx.map(i=>r3(LOG.t[i])),ch:chs.map(c=>({name:c.name,unit:c.unit,v:idx.map(i=>r3(c.v[i]))}))};
+    if(JSON.stringify(doc).length<240000)break;step*=2}
+  try{const id=uid();await db.doc('logs/'+id).set(doc);await db.doc('logIndex/'+id).set({vehicleId:vid,name:LOG.name,date:today(),channels:chs.length,duration:LOG.t[n-1]});toast('Saved to '+veh(vid).name+(step>1?' (thinned to '+doc.t.length+' points)':''))}catch(err){writeErr(err)}
+};
+
+/* ---------- tools ---------- */
+function renderTools(){
+  const row=t=>`<div class="item"><div><b>${esc(t.name)}</b>${t.notes?`<div class="small mute">${esc(t.notes)}</div>`:''}</div><div class="row" style="gap:2px">${t.kind==='want'?`<button class="ghost" data-got="${esc(t.id)}">Got it</button>`:''}<button class="ghost" data-tdel="${esc(t.id)}" aria-label="Remove ${esc(t.name)}">Remove</button></div></div>`;
+  const own=S.tools.filter(t=>t.kind!=='want').sort((a,b)=>String(a.name).localeCompare(b.name)),want=S.tools.filter(t=>t.kind==='want');
+  $('#toolOwn').innerHTML=own.map(row).join('')||'<p class="mute">List the tools on hand: multimeter, torque wrench, OBD-II adapter, jack stands…</p>';
+  $('#toolWant').innerHTML=want.map(row).join('')||'<p class="mute">Tools you\'d like. The shop assistant will suggest additions when a job calls for one.</p>';
+}
+$('#toolForm').addEventListener('submit',async e=>{e.preventDefault();const n=$('#tf-name').value.trim();if(!n||!db)return;
+  try{for(const name of n.split(/\s*[,;]\s*/).filter(Boolean))await db.doc('tools/'+uid()).set({name,kind:$('#tf-kind').value});$('#tf-name').value=''}catch(err){writeErr(err)}});
+$('#v-tools').addEventListener('click',async e=>{const g=e.target.closest('[data-got]'),d=e.target.closest('[data-tdel]');
+  try{if(g)await db.doc('tools/'+g.dataset.got).update({kind:'own'});if(d)await db.doc('tools/'+d.dataset.tdel).delete()}catch(err){writeErr(err)}});
+
+/* ---------- about / gift ---------- */
+let setFormFilled=false;
+function renderAbout(){
+  const s=S.settings;$('#lTitle').textContent=s.giftTitle||'About this garage';$('#lMsg').textContent=s.giftMessage||'';$('#lFrom').textContent=s.giftFrom?'— '+s.giftFrom:'';
+  if(!setFormFilled&&S.ready){setFormFilled=true;$('#sf-name').value=s.garageName||'';$('#sf-title').value=s.giftTitle||'';$('#sf-msg').value=s.giftMessage||'';$('#sf-from').value=s.giftFrom||'';$('#sf-rate').value=s.laborRate||''}
+  $('#giftEdit').hidden=!db;
+}
+$('#setForm').addEventListener('submit',async e=>{e.preventDefault();if(!db)return;
+  try{await db.doc('settings/main').set({...S.settings,garageName:$('#sf-name').value.trim(),giftTitle:$('#sf-title').value.trim(),giftMessage:$('#sf-msg').value.trim(),giftFrom:$('#sf-from').value.trim(),laborRate:num($('#sf-rate').value)||120});toast('Saved')}catch(err){writeErr(err)}});
+function renderAiList(c){
+  const L=[['Shop assistant','Diagnoses problems step by step, searches the manuals and cites the page, reads service history and the tool list.',c.sample],
+    ['Photo understanding','Identifies parts, leaks and warning lights from a photo, and reads receipts into log entries.',c.images],
+    ['Log by talking','Describe a job in plain words, or out loud, and Claude fills in the whole entry.',c.sample],
+    ['Ask the manual','Answers questions from the owner\'s manual and jumps to the exact page.',c.sample],
+    ['Plot by asking','Type "fuel trims above 2000 rpm" and the chart builds itself, calculated channels included.',c.sample],
+    ['Log analysis','Reads a whole FORScan log, flags what looks wrong and zooms to the moment it happened.',c.sample],
+    ['Maintenance forecast','Predicts upcoming work from age, mileage, history and known weak points of the model.',c.sample],
+    ['Voice','Speaks answers aloud and takes dictation, for greasy hands.',c.tts||c.dict]];
+  $('#aiList').innerHTML=L.map(([t,d,on])=>`<div class="item"><div><b>${t}</b><div class="small mute">${d}</div></div><span class="chip ${on?'ok':''}">${on?'On':'Not here'}</span></div>`).join('');
+}
+function maybeWelcome(){
+  const s=S.settings;if(!s.giftMessage)return;let seen=false;try{seen=localStorage.getItem('garage-welcomed')===s.giftMessage.length+''}catch{}
+  if(seen)return;$('#wTitle').textContent=s.giftTitle||'';$('#wMsg').textContent=s.giftMessage;$('#wFrom').textContent=s.giftFrom?'— '+s.giftFrom:'';$('#welcome').hidden=false;
+}
+$('#wGo').onclick=()=>{$('#welcome').hidden=true;try{localStorage.setItem('garage-welcomed',S.settings.giftMessage.length+'')}catch{}};
+
+/* ---------- keep work across updates ---------- */
+const KEEP=['qfText','lf-vehicle','lf-date','lf-mileage','lf-cat','lf-title','lf-parts','lf-cost','lf-hours','lf-notes','askIn','fsAsk','maQ'];
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({chat:chat.filter(m=>!m.pending&&m.content).slice(-30).map(({role,content,note})=>({role,content,note})),fields:Object.fromEntries(KEEP.map(k=>[k,$('#'+k).value])),editingId}));
+function start(d){
+  d=d||{};
+  if(Array.isArray(d.chat))chat=d.chat;
+  if(d.fields)for(const [k,v] of Object.entries(d.fields)){const el=$('#'+k);if(el&&typeof v==='string')el.value=v}
+  if(d.editingId)editingId=d.editingId;
+  refreshCaps();route();renderChat();
+}
+hot?.ready?hot.ready(start):start(hot?.data??{});
+</script>
+</body>
+</html>
