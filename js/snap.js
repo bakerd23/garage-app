@@ -1,4 +1,4 @@
-// Snap and identify: one photo -> Claude identifies it (part, leak, warning light, tire, receipt, VIN plate, odometer...)
+// Snap and identify: one photo -> the AI identifies it (part, leak, warning light, tire, receipt, VIN plate, odometer...)
 // and proposes where to file it. Each proposal is applied with one tap.
 import * as db from './db.js';
 import { S } from './db.js';
@@ -39,7 +39,7 @@ export function openSnap() { $('#snapOut').innerHTML = ''; $('#snapImg').hidden 
 
 async function identify() {
   const out = $('#snapOut'); if (!photo || !needKey(out)) return;
-  out.innerHTML = thinking('Claude is looking at the photo…');
+  out.innerHTML = thinking(ai.name() + ' is looking at the photo…');
   const sel = veh($('#snapV').value);
   try {
     const r = await ai.extract({

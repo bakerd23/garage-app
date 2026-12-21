@@ -65,6 +65,7 @@ function render() {
 export const rerender = render;
 function refreshAi() {
   const k = ai.hasKey();
+  $$('.ainame').forEach(e => e.textContent = ai.name());
   $$('[data-nokey]').forEach(e => e.hidden = k);
   $('#askSend').disabled = !k;
 }
@@ -85,7 +86,7 @@ function renderGarage() {
     return `<a class="carcard" href="#car-${esc(v.id)}">${carPic(v)}<div class="nm">${esc(v.name)}</div><div class="meta"><span>${esc(ymm(v)) || 'Details needed'}${v.year ? '' : ' <span class="chip">year?</span>'}</span>${chip}</div><div class="small mute">${sp}${v.mileage ? mi(v.mileage) : 'Mileage not set'}</div></a>`;
   }).join('') + `<button class="addcar" id="addCar">+ Add a vehicle</button>`;
   const all = S.reminders.map(r => ({ r, v: veh(r.vehicleId), s: remStatus(r, veh(r.vehicleId)) })).filter(x => x.v && x.s.f != null).sort((a, b) => b.s.f - a.s.f).slice(0, 6);
-  $('#dueList').innerHTML = all.length ? all.map(x => remRow(x.r, x.v, true)).join('') : `<p class="mute">${S.reminders.length ? 'Nothing scheduled yet. Open a vehicle and set when each item was last done.' : 'No reminders yet. Upload a manual and Claude builds the schedule, or open a vehicle and add a typical one.'}</p>`;
+  $('#dueList').innerHTML = all.length ? all.map(x => remRow(x.r, x.v, true)).join('') : `<p class="mute">${S.reminders.length ? 'Nothing scheduled yet. Open a vehicle and set when each item was last done.' : 'No reminders yet. Upload a manual and the AI builds the schedule, or open a vehicle and add a typical one.'}</p>`;
   const rec = [...S.services].sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 6);
   $('#recentList').innerHTML = rec.length ? rec.map(s => svcRow(s, true)).join('') : '<p class="mute">No work logged yet. Say what you did on the <a href="#log">Log</a> page, or finish a job in hands-free mode and it logs itself.</p>';
   const yr = String(new Date().getFullYear()), ys = S.services.filter(s => String(s.date).startsWith(yr));
@@ -119,7 +120,7 @@ async function briefAuto() {
 }
 async function runBrief() {
   const out = $('#briefOut'); if (briefBusy || !needKey(out)) return; briefBusy = true;
-  out.innerHTML = thinking('Claude is looking over the fleet…');
+  out.innerHTML = thinking(ai.name() + ' is looking over the fleet…');
   const month = new Date().toLocaleString('en-US', { month: 'long' });
   const fleet = vehicles().map(v => {
     const due = maintenanceFor(v).filter(m => m.status !== 'ok').map(m => `${m.item}: ${m.status}${m.dueMiles ? ' (due ' + m.dueMiles + ' mi)' : ''}${m.dueDate ? ' (due ' + m.dueDate + ')' : ''}`).join('; ');
@@ -143,7 +144,7 @@ async function runBrief() {
 
 /* ---------- car page ---------- */
 let carFormFor = null, carTab = 'overview';
-onEnter.car = () => { carFormFor = null; setCarTab('overview'); $('#fcOut').textContent = "Claude reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up."; };
+onEnter.car = () => { carFormFor = null; setCarTab('overview'); $('#fcOut').textContent = ai.name() + " reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up."; };
 function setCarTab(t) { carTab = t; $$('#carTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $$('#v-car [data-pane]').forEach(p => p.hidden = p.dataset.pane !== t); }
 function renderCar() {
   const v = veh(cur.arg);
@@ -153,7 +154,7 @@ function renderCar() {
   const kv = [['Mileage', v.mileage ? mi(v.mileage) + (v.mileageDate ? ' (' + fmtDay(v.mileageDate) + ')' : '') : ''], ['Engine', v.engine], ['VIN', v.vin], ['Tires', v.tire], ['Oil', v.oil]].filter(x => x[1]);
   $('#carKv').innerHTML = kv.map(([k, x]) => `<dt>${k}</dt><dd>${esc(x)}</dd>`).join('');
   const rs = S.reminders.filter(r => r.vehicleId === v.id).sort((a, b) => String(a.title).localeCompare(b.title));
-  $('#carRem').innerHTML = rs.length ? rs.map(r => remRow(r, v)).join('') : '<p class="mute">No schedule yet. Upload the owner\'s manual and Claude builds it, or add a typical one.</p>';
+  $('#carRem').innerHTML = rs.length ? rs.map(r => remRow(r, v)).join('') : '<p class="mute">No schedule yet. Upload the owner\'s manual and the AI builds it, or add a typical one.</p>';
   $('#remStd').hidden = rs.length > 0;
   const hs = S.services.filter(s => s.vehicleId === v.id).sort((a, b) => String(b.date).localeCompare(a.date));
   $('#carHist').innerHTML = hs.length ? hs.map(s => svcRow(s)).join('') : '<p class="mute">No work logged for ' + esc(v.name) + ' yet.</p>';
@@ -169,9 +170,9 @@ function renderCar() {
 }
 function renderSpecs(v) {
   const sp = S.specs.find(s => s.id === v.id), man = sp && S.manuals.find(m => m.id === sp.manualId);
-  $('#specSrc').textContent = sp ? (man ? `Built by Claude from "${man.title}" on ${fmtDay(sp.built)}. Tap a page number to see the source.` : 'Added by hand or from photos.') : '';
+  $('#specSrc').textContent = sp ? (man ? `Built by AI from "${man.title}" on ${fmtDay(sp.built)}. Tap a page number to see the source.` : 'Added by hand or from photos.') : '';
   if (!sp || !Object.values(sp.groups || {}).some(a => a?.length)) {
-    $('#specOut').innerHTML = `<div class="card" style="grid-column:1/-1"><b>No spec sheet yet.</b><p class="small mute">Upload ${esc(v.name)}'s owner's manual on the <a href="#manuals">Manuals</a> page and Claude reads it and fills this in: fluids and capacities, tire pressures, bulbs, fuses and the maintenance schedule, each linked to its page.</p></div>`; return;
+    $('#specOut').innerHTML = `<div class="card" style="grid-column:1/-1"><b>No spec sheet yet.</b><p class="small mute">Upload ${esc(v.name)}'s owner's manual on the <a href="#manuals">Manuals</a> page and the AI reads it and fills this in: fluids and capacities, tire pressures, bulbs, fuses and the maintenance schedule, each linked to its page.</p></div>`; return;
   }
   const cite = it => it.page && sp.manualId ? `<a href="#manuals" class="cite" data-man="${esc(sp.manualId)}" data-pg="${esc(it.page)}">p.&nbsp;${esc(it.page)}</a>` : '';
   $('#specOut').innerHTML = Object.entries(sp.groups).filter(([, a]) => a?.length).map(([g, items]) => `<div class="card"><h4>${esc(g)}</h4><div class="list">${items.map(it => `<div class="item"><div><span class="small mute">${esc(it.name)}</span><div><b>${esc(it.value)}</b></div>${it.note ? `<div class="small mute">${esc(it.note)}</div>` : ''}</div><div>${cite(it)}</div></div>`).join('')}</div></div>`).join('');
@@ -199,7 +200,7 @@ function remDialog(r, vid) {
 }
 async function forecast() {
   const v = veh(cur.arg), out = $('#fcOut'); if (!v || !needKey(out)) return;
-  out.innerHTML = thinking('Claude is reviewing ' + v.name + '…'); $('#fcGo').disabled = true;
+  out.innerHTML = thinking(ai.name() + ' is reviewing ' + v.name + '…'); $('#fcGo').disabled = true;
   try {
     const r = await ai.extract({
       system: 'You are a seasoned mechanic planning upcoming maintenance for a home mechanic (an engineer with a modest set of tools).',
@@ -264,7 +265,7 @@ async function quickFill() {
   const txt = $('#qfText').value.trim(), files = [...$('#qfPhoto').files];
   if (!txt && !files.length) return toast('Describe the job or add a receipt photo first.');
   if (!needKey()) return;
-  $('#qfGo').disabled = true; $('#qfMsg').innerHTML = thinking('Claude is filling in the form…');
+  $('#qfGo').disabled = true; $('#qfMsg').innerHTML = thinking(ai.name() + ' is filling in the form…');
   const vl = vehicles().map(vehLine).join('\n'), rl = S.reminders.map(r => `${r.id} | ${r.vehicleId} | ${r.title}`).join('\n');
   try {
     const content = [];
@@ -302,7 +303,7 @@ function renderTools() {
 }
 async function toolPhoto(e) {
   const f = e.target.files[0]; e.target.value = ''; if (!f || !needKey()) return;
-  $('#toolMsg').innerHTML = thinking('Claude is looking through the toolbox…');
+  $('#toolMsg').innerHTML = thinking(ai.name() + ' is looking through the toolbox…');
   try {
     const r = await ai.extract({ content: [await ai.imageBlock(await shrinkImage(f)), { type: 'text', text: `List the distinct automotive tools visible in this photo, using common names a mechanic would use (e.g. "3/8in drive ratchet", "Torque wrench (click type)", "Digital multimeter"). Group obvious sets (a socket set is one entry). Skip anything already in this list: ${S.tools.map(t => t.name).join(', ') || 'none'}.` }], name: 'tools_seen', schema: { type: 'object', properties: { tools: { type: 'array', items: { type: 'string' } } }, required: ['tools'] } });
     for (const name of r.tools || []) await db.put('tools', { id: uid(), name, kind: 'own', notes: 'Added from a photo' });
@@ -313,15 +314,35 @@ async function toolPhoto(e) {
 /* ---------- settings ---------- */
 let setFilled = false;
 async function renderSettings() {
-  const k = ai.getKey(); $('#keyIn').placeholder = k ? 'Key saved: sk-ant-…' + k.slice(-4) : 'sk-ant-...';
-  const sel = $('#modelSel'); if (!sel.options.length) sel.innerHTML = Object.entries(ai.MODELS).map(([id, m]) => `<option value="${id}">${esc(m.label)} · $${m.in}/$${m.out} per M tokens</option>`).join(''); sel.value = ai.defaultModel();
-  const u = ai.usage();
-  $('#usage').innerHTML = [[money2(u.cost), 'Estimated spend'], [u.calls, 'AI requests'], [Math.round(u.inTok / 1000) + 'k', 'Tokens read'], [Math.round(u.outTok / 1000) + 'k', 'Tokens written']].map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute small">${esc(l)}</div></div>`).join('') + `<p class="small mute" style="grid-column:1/-1;margin:0">${u.since ? 'Since ' + esc(fmtDay(u.since.slice(0, 10))) + '. ' : ''}An estimate from token counts at list prices; your Anthropic Console shows the real bill.</p>`;
+  await renderAiSettings();
   if (!setFilled && S.ready) { setFilled = true; const s = S.settings; $('#sf-name').value = s.garageName || ''; $('#sf-title').value = s.giftTitle || ''; $('#sf-msg').value = s.giftMessage || ''; $('#sf-from').value = s.giftFrom || ''; $('#sf-rate').value = s.laborRate || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; }
   const vs = $('#voiceSel');
   if (canSpeak && vs.options.length <= 1) { const voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); vs.innerHTML = '<option value="">Default voice</option>' + voices.map(v => `<option>${esc(v.name)}</option>`).join(''); vs.value = localStorage.getItem('garage-voice') || ''; }
   $('#voiceInfo').textContent = [canSpeak ? 'Read-aloud works in this browser.' : 'Read-aloud is not supported in this browser.', canDictate ? 'Dictation works in this browser.' : 'Voice dictation is not supported in this browser (Chrome, Edge and Safari support it).'].join(' ');
   const si = await db.storageInfo(); $('#storeInfo').textContent = `Using ${(si.usage / 1048576).toFixed(1)} MB on this device${si.quota ? ' of ' + Math.round(si.quota / 1048576).toLocaleString() + ' MB available' : ''}. ${si.persisted ? 'Storage is marked persistent, so the browser will not clear it.' : 'The browser has not marked storage persistent yet; install the app to the home screen to protect it.'}`;
+}
+let aiSetBusy = false;
+async function renderAiSettings() {
+  if (aiSetBusy) return; aiSetBusy = true;
+  try {
+    const p = ai.provider(), P = ai.PROVIDERS[p], k = ai.getKey(), sel = $('#modelSel');
+    $('#provSel').value = p; $('#provHelpGemini').hidden = p !== 'gemini'; $('#provHelpClaude').hidden = p !== 'claude';
+    $('#keyIn').placeholder = k ? 'Key saved: …' + k.slice(-4) : P.keyHint; $('#keyIn').setAttribute('aria-label', P.company + ' API key');
+    const u = ai.usage(), fig = ([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute small">${esc(l)}</div></div>`;
+    if (p === 'claude') {
+      if (document.activeElement !== sel) { sel.innerHTML = Object.entries(ai.MODELS).map(([id, m]) => `<option value="${id}">${esc(m.label)} · $${m.in}/$${m.out} per M tokens</option>`).join(''); sel.value = ai.defaultModel(); }
+      $('#modelNote').textContent = 'Quick jobs (briefing, live co-pilot) use Haiku; deep log analysis uses Opus. Everything else uses the default.';
+      $('#usageHead').textContent = 'Estimated spending';
+      $('#usage').innerHTML = [[money2(u.cost), 'Estimated spend'], [u.calls, 'AI requests'], [Math.round(u.inTok / 1000) + 'k', 'Tokens read'], [Math.round(u.outTok / 1000) + 'k', 'Tokens written']].map(fig).join('') + `<p class="small mute" style="grid-column:1/-1;margin:0">${u.since ? 'Since ' + esc(fmtDay(u.since.slice(0, 10))) + '. ' : ''}An estimate from token counts at list prices; your Anthropic Console shows the real bill. Gemini requests count as $0.</p>`;
+    } else {
+      let ids = []; if (k) { try { ids = await ai.geminiModels(); } catch { } }
+      const r = ai.rankGemini(ids), opts = [...new Set([...r.default, ...r.deep])], ex = new Set(ai.exhaustedToday());
+      if (document.activeElement !== sel) { sel.innerHTML = '<option value="auto">Automatic (recommended)</option>' + opts.map(id => `<option value="${esc(id)}">${esc(id)}${ex.has(id) ? ' (used up today)' : ''}</option>`).join(''); sel.value = opts.includes(ai.defaultModel()) ? ai.defaultModel() : 'auto'; }
+      $('#modelNote').textContent = !k ? 'Save a key to see which free models it can use.' : r.default.length ? 'It tries them in this order: ' + r.default.slice(0, 4).join(' → ') + '. Quick jobs start with the lightest model, and deep analysis tries the strongest first.' : '';
+      $('#usageHead').textContent = 'Usage (free)';
+      $('#usage').innerHTML = [[u.today.calls, 'AI requests today'], [u.calls, 'All-time requests'], [Math.round(u.inTok / 1000) + 'k', 'Tokens read'], [ex.size ? ex.size + ' used up' : 'All ready', 'Free models today']].map(fig).join('') + '<p class="small mute" style="grid-column:1/-1;margin:0">Gemini\'s free tier is never billed. Daily allowances reset at midnight Pacific time.</p>';
+    }
+  } finally { aiSetBusy = false; }
 }
 function applyTheme() { const t = localStorage.getItem('garage-theme'); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
 
@@ -334,9 +355,9 @@ function renderAbout() {
     ['Diagnostic workbench', 'Runs one test at a time with your tools; the ranked list of causes shifts as results come in.', k],
     ['Hands-free job mode', 'Plans the job, reads each step aloud and answers spoken questions. Finishing writes the log entry.', k && canSpeak],
     ['Live OBD co-pilot', 'Watches live engine data and calls out anomalies in plain English. Reads and explains trouble codes.', true],
-    ['Engine sound analyzer', 'Spectrogram and engine-order analysis of a recording; Claude interprets the peaks.', true],
+    ['Engine sound analyzer', 'Spectrogram and engine-order analysis of a recording; the AI interprets the peaks.', true],
     ['Snap and identify', 'A photo of a part, leak, warning light, tire, receipt or VIN plate gets identified and filed.', k],
-    ['FORScan analysis', 'Plots logs, runs offline checks, and Claude reads the whole log, zooms to findings and judges before/after repairs.', true],
+    ['FORScan analysis', 'Plots logs, runs offline checks, and the AI reads the whole log, zooms to findings and judges before/after repairs.', true],
     ['Garage briefing', 'A short daily summary across the fleet.', k]];
   $('#aiList').innerHTML = L.map(([t, d, on]) => `<div class="item"><div><b>${t}</b><div class="small mute">${d}</div></div><span class="chip ${on ? 'ok' : ''}">${on ? 'On' : 'Needs key'}</span></div>`).join('');
 }
@@ -392,9 +413,10 @@ function bind() {
   $('#v-tools').addEventListener('click', async e => { const g = e.target.closest('[data-got]'), d = e.target.closest('[data-tdel]'); if (g) await db.update('tools', g.dataset.got, { kind: 'own' }); if (d) await db.del('tools', d.dataset.tdel); });
   $('#toolPhoto').addEventListener('change', toolPhoto);
   // settings
-  $('#keySave').onclick = () => { const k = $('#keyIn').value.trim(); if (!k) return toast('Paste the key first.'); if (!/^sk-ant-/.test(k)) $('#keyMsg').textContent = 'That does not look like an Anthropic key (they start with sk-ant-), but it was saved anyway.'; else $('#keyMsg').textContent = 'Key saved in this browser.'; ai.setKey(k); $('#keyIn').value = ''; render(); };
+  $('#provSel').onchange = e => { ai.setProvider(e.target.value); $('#keyMsg').textContent = ai.hasKey() ? 'Switched to ' + ai.name() + '.' : 'Switched to ' + ai.name() + '. Paste its key below.'; render(); };
+  $('#keySave').onclick = () => { const k = $('#keyIn').value.trim(); if (!k) return toast('Paste the key first.'); const P = ai.PROVIDERS[ai.provider()]; $('#keyMsg').textContent = P.keyRe.test(k) ? 'Key saved in this browser. Press Test to check it.' : `That doesn't look like a ${P.company} key (they start with ${P.keyHint.replace('...', '')}), but it was saved anyway.`; ai.setKey(k); $('#keyIn').value = ''; render(); };
   $('#keyDel').onclick = () => { ai.setKey(null); $('#keyMsg').textContent = 'Key removed from this browser.'; render(); };
-  $('#keyTest').onclick = async () => { if (!needKey($('#keyMsg'))) return; $('#keyMsg').innerHTML = thinking('Asking Claude to say hello…'); try { let t = ''; await ai.stream({ model: ai.modelFor('quick'), max_tokens: 40, messages: [{ role: 'user', content: 'Reply with a five-word greeting for a home mechanic.' }], onText: x => t = x }); $('#keyMsg').textContent = 'It works. Claude says: ' + t; } catch (e) { $('#keyMsg').textContent = aiErrText(e); } renderSettings(); };
+  $('#keyTest').onclick = async () => { if (!needKey($('#keyMsg'))) return; $('#keyMsg').innerHTML = thinking(`Asking ${ai.name()} to say hello…`); try { let t = ''; if (ai.provider() === 'gemini') await ai.geminiModels({ force: true }); await ai.stream({ model: ai.modelFor('quick'), max_tokens: 40, messages: [{ role: 'user', content: 'Reply with a five-word greeting for a home mechanic.' }], onText: x => t = x }); $('#keyMsg').textContent = `It works. ${ai.name()} says: ` + t.trim(); } catch (e) { $('#keyMsg').textContent = aiErrText(e); } renderSettings(); };
   $('#modelSel').onchange = e => ai.setDefaultModel(e.target.value);
   $('#usageReset').onclick = () => { ai.resetUsage(); renderSettings(); };
   $('#themeSel').onchange = e => { e.target.value ? localStorage.setItem('garage-theme', e.target.value) : localStorage.removeItem('garage-theme'); applyTheme(); forscan.redraw?.(); };

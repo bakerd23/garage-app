@@ -21,7 +21,7 @@ const toolMsg = (name, input, id = 'toolu_1') => [
 
 let calls = [];
 function mockFetch(...responses) { calls = []; globalThis.fetch = async (url, init) => { calls.push({ url, init, body: JSON.parse(init.body) }); const r = responses.shift(); return typeof r === 'function' ? r() : r; }; }
-beforeEach(() => { store.clear(); ai.setKey('sk-ant-test'); });
+beforeEach(() => { store.clear(); ai.setProvider('claude'); ai.setKey('sk-ant-test'); });
 
 test('stream: request format, headers, streamed text, usage and cost tracking', async () => {
   mockFetch(sse(textMsg('Hello from Claude.')));

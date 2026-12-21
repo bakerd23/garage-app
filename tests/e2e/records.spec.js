@@ -76,11 +76,32 @@ test('backup download and restore round-trip, plus CSV export', async ({ page })
 test('settings: key save/remove, theme, gift note edit', async ({ page }) => {
   await boot(page);
   await page.goto('/#settings');
+  // free Gemini is the default provider
+  await expect(page.locator('#provSel')).toHaveValue('gemini');
+  await expect(page.locator('#provHelpGemini')).toBeVisible(); await expect(page.locator('#provHelpClaude')).toBeHidden();
+  await expect(page.locator('#provHelpGemini a')).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
+  await expect(page.locator('#keyIn')).toHaveAttribute('placeholder', 'AIza...');
+  await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeDisabled(); await expect(page.locator('#v-ask .nokey')).toContainText('Gemini');
+  await page.goto('/#settings');
+  await page.fill('#keyIn', 'AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'); await page.click('#keySave');
+  await expect(page.locator('#keyMsg')).toContainText('Key saved');
+  expect(await page.evaluate(() => localStorage.getItem('garage-gemini-key'))).toBe('AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+  await expect(page.locator('#usage')).toContainText('AI requests today');
+  await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeEnabled();
+  await expect(page.locator('#v-log .ainame').first()).toHaveText('Gemini');
+  // switch to Claude: keys are kept per provider
+  await page.goto('/#settings'); await page.selectOption('#provSel', 'claude');
+  await expect(page.locator('#provHelpClaude')).toBeVisible(); await expect(page.locator('#keyIn')).toHaveAttribute('placeholder', 'sk-ant-...');
+  await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeDisabled();
+  await page.goto('/#settings');
   await page.fill('#keyIn', 'sk-ant-abc123'); await page.click('#keySave');
   await expect(page.locator('#keyMsg')).toContainText('Key saved');
   expect(await page.evaluate(() => localStorage.getItem('garage-anthropic-key'))).toBe('sk-ant-abc123');
-  await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem('garage-gemini-key'))).toBe('AIzaSyABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789');
+  await expect(page.locator('#usage')).toContainText('Estimated spend');
+  await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeEnabled(); await expect(page.locator('#v-log .ainame').first()).toHaveText('Claude');
   await page.goto('/#settings'); await page.click('#keyDel'); expect(await page.evaluate(() => localStorage.getItem('garage-anthropic-key'))).toBeNull();
+  await page.selectOption('#provSel', 'gemini'); await page.click('#keyDel'); expect(await page.evaluate(() => localStorage.getItem('garage-gemini-key'))).toBeNull();
   await page.selectOption('#themeSel', 'dark'); expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
   await page.fill('#sf-from', 'Your kid'); await page.click('#setForm button.pri');
   await page.goto('/#about'); await expect(page.locator('#lFrom')).toHaveText('— Your kid');

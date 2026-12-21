@@ -96,7 +96,7 @@ function renderAuto() {
 
 async function plotIt(e) {
   e.preventDefault(); const q = $('#fsAsk').value.trim(), out = $('#fsAiOut'); if (!q || !LOG || !needKey(out)) return;
-  out.innerHTML = thinking('Claude is setting up the plot…');
+  out.innerHTML = thinking(ai.name() + ' is setting up the plot…');
   const list = allCh(LOG).map(c => { const s = chStats(c); return `${c.name}${c.unit ? ' (' + c.unit + ')' : ''}: min ${r3(s.mn)} max ${r3(s.mx)}`; }).join('\n');
   try {
     const r = await ai.extract({
@@ -115,7 +115,7 @@ async function plotIt(e) {
 const FIND_SCHEMA = { type: 'object', properties: { summary: { type: 'string', description: '2-3 sentences' }, findings: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, detail: { type: 'string', description: '2-4 sentences with the numbers' }, severity: { type: 'string', enum: ['ok', 'watch', 'problem'] }, channels: { type: 'array', items: { type: 'string' } }, t0: { type: ['number', 'null'] }, t1: { type: ['number', 'null'] } }, required: ['title', 'detail', 'severity', 'channels'] } }, nextSteps: { type: 'array', items: { type: 'string' } } }, required: ['summary', 'findings'] };
 async function analyze() {
   const out = $('#fsAiOut'), btn = $('#fsAnalyze'); if (!LOG || !needKey(out)) return; btn.disabled = true;
-  out.innerHTML = thinking('Claude (Opus) is reading the whole log. This can take up to a minute…');
+  out.innerHTML = thinking((ai.provider() === 'claude' ? 'Claude (Opus)' : ai.name()) + ' is reading the whole log. This can take up to a minute…');
   const v = veh($('#fsVeh').value), NB = 48, auto = detectAnomalies(LOG).map(f => `${f.severity}: ${f.title}`).join('; ');
   try {
     const r = await ai.extract({
@@ -132,7 +132,7 @@ async function analyze() {
 }
 async function judge() {
   const out = $('#fsAiOut'); if (!LOG || !CMP || !needKey(out)) return;
-  out.innerHTML = thinking('Claude is comparing before and after…');
+  out.innerHTML = thinking(ai.name() + ' is comparing before and after…');
   const v = veh($('#fsVeh').value), recent = v ? S.services.filter(s => s.vehicleId === v.id).sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 3).map(s => s.date + ' ' + s.title).join('; ') : '';
   try {
     const r = await ai.extract({

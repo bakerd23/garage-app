@@ -1,4 +1,4 @@
-// Diagnostic workbench: Claude proposes one test at a time (using owned tools), he records the result by number,
+// Diagnostic workbench: the AI proposes one test at a time (using owned tools), he records the result by number,
 // pass/fail, text/voice or a photo of the meter, and the ranked list of likely causes updates with each result.
 import * as db from './db.js';
 import { S } from './db.js';
@@ -58,7 +58,7 @@ function renderSession(pending) {
   $('#wbTitle').textContent = (v ? v.name + ': ' : '') + cur.title;
   const st = cur.steps[cur.steps.length - 1], open = st && st.result == null;
   const t = $('#wbTest');
-  if (pending) t.innerHTML = thinking(cur.steps.length ? 'Claude is weighing that result…' : 'Claude is thinking through the possibilities…');
+  if (pending) t.innerHTML = thinking(cur.steps.length ? ai.name() + ' is weighing that result…' : ai.name() + ' is thinking through the possibilities…');
   else if (cur.error) t.innerHTML = `<p>${esc(cur.error)}</p><button id="wbRetry">Try again</button>`;
   else if (cur.conclusion) {
     const c = cur.conclusion;

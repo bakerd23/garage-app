@@ -50,7 +50,7 @@ function analyze(samples, rate, label) {
   drawSpectrum(spec, pk);
   $('#sndPeaks').innerHTML = `<thead><tr><th>Frequency</th><th>Strength</th><th>Order</th><th>Likely source</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.hz} Hz</td><td>${r.db} dB</td><td>${r.order != null ? r.order + '×' : '—'}</td><td>${esc(r.source || 'enter RPM to match orders')}</td></tr>`).join('')}</tbody>`;
   $('#sndMsg').textContent = `${label}: ${last.seconds.toFixed(1)} s at ${rate} Hz, resolution ${spec.df.toFixed(1)} Hz. ${rpm ? (guessed ? `RPM estimated at ${rpm} from the firing frequency (enter the real RPM for accuracy).` : `Orders computed for ${rpm} rpm, ${cyl} cylinders (crank order 1 = ${(rpm / 60).toFixed(1)} Hz).`) : 'Enter the RPM to match peaks to engine orders.'}`;
-  $('#sndAi').innerHTML = '<span class="mute">Ready. Add a description, then ask Claude.</span>';
+  $('#sndAi').innerHTML = '<span class="mute">Ready. Add a description, then ask the AI.</span>';
 }
 
 async function getCtx() { ctx ||= new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') await ctx.resume(); return ctx; }
@@ -95,7 +95,7 @@ async function fromFile(f) {
 }
 async function interpret() {
   const out = $('#sndAi'); if (!last) return toast('Record or load a sound first.'); if (!needKey(out)) return;
-  const v = veh($('#sndV').value); out.innerHTML = thinking('Claude is listening to the numbers…');
+  const v = veh($('#sndV').value); out.innerHTML = thinking(ai.name() + ' is listening to the numbers…');
   try {
     await ai.stream({
       max_tokens: 900,

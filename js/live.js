@@ -55,7 +55,7 @@ function onSample(s) {
 function addCallout(text, sev, isAi) {
   const box = $('#callouts'); if (box.querySelector('p.mute')) box.innerHTML = '';
   const t = samples.length ? samples[samples.length - 1].t : 0;
-  box.insertAdjacentHTML('afterbegin', `<div class="callout ${isAi ? 'ai' : sev === 'problem' ? 'problem' : ''}"><div class="when">${isAi ? 'Claude · ' : ''}${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</div>${isAi ? md(text) : esc(text)}</div>`);
+  box.insertAdjacentHTML('afterbegin', `<div class="callout ${isAi ? 'ai' : sev === 'problem' ? 'problem' : ''}"><div class="when">${isAi ? ai.name() + ' · ' : ''}${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}</div>${isAi ? md(text) : esc(text)}</div>`);
   while (box.children.length > 12) box.lastElementChild.remove();
 }
 function draw() {
@@ -71,8 +71,8 @@ function draw() {
   });
 }
 
-/* AI co-pilot: every 30 s, send a compact summary to Haiku */
-function startAi() { if (!ai.hasKey()) { $('#liveAi').checked = false; needKey(); return; } stopAi(); aiTimer = setInterval(aiTick, 30000); setTimeout(aiTick, 8000); }
+/* AI co-pilot: send a compact summary to the quick model every 30 s (Claude) or 90 s (Gemini, to spare the free daily allowance) */
+function startAi() { if (!ai.hasKey()) { $('#liveAi').checked = false; needKey(); return; } stopAi(); aiTimer = setInterval(aiTick, ai.provider() === 'gemini' ? 90000 : 30000); setTimeout(aiTick, 8000); }
 function stopAi() { clearInterval(aiTimer); aiTimer = null; }
 async function aiTick() {
   if (aiBusy || !sess || samples.length < 20) return; aiBusy = true;

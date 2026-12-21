@@ -1,5 +1,5 @@
 // Manuals: PDF upload, on-device text extraction (pdf.js), keyword search, viewer with page jumps,
-// "ask this manual", and manual intelligence (Claude builds the spec sheet + maintenance schedule from the PDF).
+// "ask this manual", and manual intelligence (the AI builds the spec sheet + maintenance schedule from the PDF).
 import * as db from './db.js';
 import { S } from './db.js';
 import * as ai from './ai.js';
@@ -106,12 +106,12 @@ export async function specPages(manualId, maxPages = 40) {
 export async function buildSpecs(manualId, out) {
   const m = S.manuals.find(x => x.id === manualId), v = m && veh(m.vehicleId); if (!m || !v) return;
   out ||= $('#maOut'); if (!needKey(out)) return;
-  out.innerHTML = thinking(`Claude is reading "${m.title}" for specs, fluids, bulbs, fuses and the maintenance schedule…`);
+  out.innerHTML = thinking(`${ai.name()} is reading "${m.title}" for specs, fluids, bulbs, fuses and the maintenance schedule…`);
   try {
     const pages = await manPages(m.id), sel = await specPages(m.id);
     if (!sel.length) throw Error('No readable text was found in this manual, so specs cannot be extracted. It may be a scanned PDF.');
     const excerpt = sel.map(p => `=== Page ${p} ===\n${(pages[p - 1] || '').slice(0, 3500)}`).join('\n\n');
-    out.innerHTML = thinking(`Claude is reading ${sel.length} key pages of "${m.title}"…`);
+    out.innerHTML = thinking(`${ai.name()} is reading ${sel.length} key pages of "${m.title}"…`);
     const r = await ai.extract({
       system: 'You extract vehicle specifications from owner\'s manual pages, precisely and only from the text given. Never guess. Every item must carry the page number it came from (the === Page N === marker). Prefer US units, with metric in parentheses when the manual gives both. If the manual covers several engines, include the one matching the vehicle, or list each engine separately in the item name.',
       content: `Vehicle: ${vehLine(v)}\nManual: "${m.title}"\n\nPages:\n${excerpt}\n\nRecord: fluids and capacities (oil type/spec and capacity, coolant type and capacity, transmission fluid, brake fluid, power steering, A/C refrigerant, fuel tank, spark plug gap/part number), tire sizes and cold pressures, lug nut torque, bulb part numbers, notable fuses (number, amps, circuit; at most ~20 most useful, like cigar lighter/power point, wipers, fuel pump, horn, radio), battery, and the normal maintenance schedule as intervals.`,

@@ -1,4 +1,4 @@
-// Jobs: Claude plans a repair (parts, tools, torque specs, steps, time), then hands-free mode reads each step aloud
+// Jobs: the AI plans a repair (parts, tools, torque specs, steps, time), then hands-free mode reads each step aloud
 // and listens for "next", "back", "repeat", "torque", "parts", "tools" or any spoken question. Finishing logs the job.
 import * as db from './db.js';
 import { S } from './db.js';
@@ -28,7 +28,7 @@ export function planFor(vehicleId, text) { location.hash = 'job'; setTimeout(() 
 
 async function makePlan(e) {
   e.preventDefault(); const v = veh($('#jobV').value), q = $('#jobQ').value.trim(); if (!v) return toast('Pick the vehicle.'); if (!q) return; if (!needKey($('#jobMsg'))) return;
-  $('#jobGo').disabled = true; $('#jobMsg').innerHTML = thinking('Claude is planning the job…');
+  $('#jobGo').disabled = true; $('#jobMsg').innerHTML = thinking(ai.name() + ' is planning the job…');
   try {
     const hits = await searchManuals(q + ' torque specification', v.id, null, 4);
     const r = await ai.extract({

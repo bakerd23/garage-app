@@ -35,7 +35,7 @@
   </div>
   <div class="brief" id="brief" data-ai>
     <div class="row" style="justify-content:space-between"><h3>Garage briefing</h3><button class="ghost small" id="briefGo">Refresh</button></div>
-    <div id="briefOut" class="small mute">Claude reads every car's schedule, history and recent flags and tells you what matters this week.</div>
+    <div id="briefOut" class="small mute"><span class="ainame">Gemini</span> reads every car's schedule, history and recent flags and tells you what matters this week.</div>
   </div>
   <div class="cars" id="cars"></div>
   <div class="cols">
@@ -67,7 +67,7 @@
       <div>
         <div class="ai" data-ai>
           <div class="lbl">AI forecast</div>
-          <div id="fcOut" class="small mute">Claude reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up.</div>
+          <div id="fcOut" class="small mute"><span class="ainame">Gemini</span> reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up.</div>
           <button id="fcGo" style="margin-top:10px">Forecast what's coming</button>
         </div>
         <h2 style="margin-top:24px">Manuals, logs and sessions</h2>
@@ -109,10 +109,10 @@
   <div>
     <h1 style="margin-bottom:14px" id="logHead">Log a job</h1>
     <div class="quick" data-ai>
-      <label for="qfText">Say it or snap the receipt. Claude fills in the entry.</label>
+      <label for="qfText">Say it or snap the receipt. <span class="ainame">Gemini</span> fills in the entry.</label>
       <textarea id="qfText" style="margin-top:6px" placeholder="Did front pads and rotors on Zorro this morning at 98,450. Motorcraft pads BR-1572 $64, rotors $112. About 2 hours. Torqued caliper brackets to 125 lb-ft."></textarea>
       <div class="row" style="margin-top:8px">
-        <button class="pri" id="qfGo">Fill in with Claude</button>
+        <button class="pri" id="qfGo">Fill in with<span class="ainame">Gemini</span></button>
         <button class="mic" data-for="qfText" type="button">Speak</button>
         <label class="btn" style="color:var(--ink);font-size:16px">Receipt photo<input type="file" id="qfPhoto" accept="image/*" hidden></label>
         <span class="small mute" id="qfMsg"></span>
@@ -154,7 +154,7 @@
   </div>
   <div class="msgs" id="msgs" aria-live="polite"></div>
   <form class="compose" id="askForm">
-    <div class="nokey" data-nokey hidden>The shop assistant needs Claude. <a href="#settings">Add your API key in Settings</a> to turn it on.</div>
+    <div class="nokey" data-nokey hidden>The shop assistant needs an AI key (Gemini's is free). <a href="#settings">Add your API key in Settings</a> to turn it on.</div>
     <textarea id="askIn" placeholder="Describe a symptom, a trouble code, or ask how to do a job…" aria-label="Message"></textarea>
     <div class="row">
       <button class="pri" id="askSend">Send</button><button type="button" id="askStop" hidden>Stop</button>
@@ -167,9 +167,9 @@
 
 <!-- DIAGNOSE -->
 <section id="v-diagnose" class="band" hidden><div class="wrap">
-  <div class="hero" style="margin-bottom:14px"><div><h1>Diagnostic workbench</h1><div class="mute">Describe a symptom or code. Claude runs one test at a time with the tools you own, and the likely causes re-rank as the evidence comes in.</div></div>
+  <div class="hero" style="margin-bottom:14px"><div><h1>Diagnostic workbench</h1><div class="mute">Describe a symptom or code. <span class="ainame">Gemini</span> runs one test at a time with the tools you own, and the likely causes re-rank as the evidence comes in.</div></div>
     <div class="row"><select id="wbPast" style="width:auto;max-width:280px" aria-label="Past sessions"></select></div></div>
-  <div class="nokey" data-nokey hidden>The workbench needs Claude. <a href="#settings">Add your API key in Settings</a>.</div>
+  <div class="nokey" data-nokey hidden>The workbench needs an AI key (Gemini's is free). <a href="#settings">Add your API key in Settings</a>.</div>
   <form id="wbStart" class="card" style="display:grid;gap:10px;margin-bottom:18px">
     <div class="grid2"><label>Vehicle<select id="wbV" class="vsel" required></select></label><label>Trouble codes (optional)<input id="wbCodes" placeholder="P0171, P0174"></label></div>
     <label>What's it doing?<textarea id="wbSym" placeholder="Rough idle when cold, smooths out after 5 minutes. Check engine light came on last week."></textarea></label>
@@ -195,9 +195,9 @@
 
 <!-- JOB -->
 <section id="v-job" class="band" hidden><div class="wrap">
-  <div class="hero" style="margin-bottom:14px"><div><h1>Jobs</h1><div class="mute">Claude plans the job: parts, tools, torque specs and steps. Then hands-free mode reads each step aloud and listens for "next", "repeat" or "what's the torque?".</div></div>
+  <div class="hero" style="margin-bottom:14px"><div><h1>Jobs</h1><div class="mute"><span class="ainame">Gemini</span> plans the job: parts, tools, torque specs and steps. Then hands-free mode reads each step aloud and listens for "next", "repeat" or "what's the torque?".</div></div>
     <div class="row"><select id="jobPast" style="width:auto;max-width:280px" aria-label="Saved jobs"></select></div></div>
-  <div class="nokey" data-nokey hidden>Job planning needs Claude. <a href="#settings">Add your API key in Settings</a>.</div>
+  <div class="nokey" data-nokey hidden>Job planning needs an AI key (Gemini's is free). <a href="#settings">Add your API key in Settings</a>.</div>
   <form id="jobForm" class="card" style="display:grid;gap:10px;margin-bottom:18px">
     <div class="grid2"><label>Vehicle<select id="jobV" class="vsel" required></select></label><label>Job<input id="jobQ" required placeholder="Replace front brake pads and rotors"></label></div>
     <div class="row"><button class="pri" id="jobGo">Plan the job</button><button class="mic" data-for="jobQ" type="button">Speak</button><span class="small mute" id="jobMsg"></span></div>
@@ -262,7 +262,7 @@
       <div class="grid2"><label>Vehicle<select id="sndV" class="vsel"></select></label><label>Engine RPM<input id="sndRpm" inputmode="numeric" placeholder="e.g. 750 at idle"></label><label>Cylinders<input id="sndCyl" inputmode="numeric" value="6"></label></div>
       <label style="margin-top:10px">What does it sound like, and when?<textarea id="sndDesc" placeholder="Ticking that speeds up with RPM, louder when cold"></textarea></label>
       <div class="scroll" style="margin-top:10px"><table class="peaks" id="sndPeaks"></table></div>
-      <div class="ai" style="margin-top:12px" data-ai><div class="lbl">Claude's interpretation</div><div id="sndAi" class="small mute">Record a sound first.</div><button id="sndAsk" style="margin-top:8px">Interpret this sound</button></div>
+      <div class="ai" style="margin-top:12px" data-ai><div class="lbl">AI interpretation</div><div id="sndAi" class="small mute">Record a sound first.</div><button id="sndAsk" style="margin-top:8px">Interpret this sound</button></div>
     </div>
   </div>
 </div></section>
@@ -274,11 +274,11 @@
     <div class="list" id="manList"></div>
     <form id="manForm" class="card" style="margin-top:20px;display:grid;gap:10px">
       <h3>Add a manual (PDF)</h3>
-      <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. Every page is read and indexed on this device; then Claude builds the car's spec sheet and maintenance schedule from it, with page links.</p>
+      <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. Every page is read and indexed on this device; then <span class="ainame">Gemini</span> builds the car's spec sheet and maintenance schedule from it, with page links.</p>
       <label>Vehicle<select id="mf-vehicle" class="vsel" required></select></label>
       <label>Title<input id="mf-title" placeholder="2018 Flex Owner's Manual"></label>
       <label>PDF file<input id="mf-file" type="file" accept="application/pdf" required></label>
-      <label class="small" style="display:flex;gap:8px;align-items:center;color:var(--ink)" data-ai><input type="checkbox" id="mf-auto" checked style="width:20px;min-height:20px"> Build the spec sheet with Claude after reading</label>
+      <label class="small" style="display:flex;gap:8px;align-items:center;color:var(--ink)" data-ai><input type="checkbox" id="mf-auto" checked style="width:20px;min-height:20px"> Build the spec sheet with AI after reading</label>
       <button class="pri">Upload and read</button>
       <div id="mfProg" hidden><div class="prog"><i id="mfBar"></i></div><div class="small mute" id="mfMsg"></div></div>
     </form>
@@ -330,7 +330,7 @@
       <div class="cmp small" style="margin-top:8px"><span class="mute" id="fsCmpName">Compare with another log (before/after a repair):</span><label class="btn" style="color:var(--ink);font-size:15px;min-height:38px">Load "after" CSV<input type="file" id="fsCmpFile" accept=".csv,.txt" hidden></label><button id="fsCmpSample" class="ghost">Sample "after" log</button><button id="fsCmpClear" class="ghost" hidden>Clear comparison</button></div>
       <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Automatic checks</h3><span class="small mute">Runs offline, no AI needed</span></div><div id="fsAuto" style="margin-top:8px"></div></div>
       <div class="ai" style="margin-top:14px" data-ai>
-        <div class="lbl">Tell Claude what to plot, or ask it to read the log</div>
+        <div class="lbl">Tell the AI what to plot, or ask it to read the log</div>
         <form id="fsAskF" class="row"><input id="fsAsk" placeholder="Show fuel trims and RPM, only above 2000 RPM" style="flex:1 1 240px"><button>Plot it</button><button type="button" class="pri" id="fsAnalyze">Analyze log</button><button type="button" id="fsJudge" hidden>Did the repair work?</button></form>
         <div id="fsAiOut" style="margin-top:10px"></div>
       </div>
@@ -360,13 +360,20 @@
 <section id="v-settings" class="band" hidden><div class="wrap" style="max-width:900px">
   <h1 style="margin-bottom:16px">Settings</h1>
   <div class="card" style="display:grid;gap:10px">
-    <h2 style="margin:0">Claude (AI)</h2>
-    <p class="small" style="margin:0">The AI features use your own Anthropic API key. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (add at least $5 of credit). The key stays in this browser only and is sent only to Anthropic.</p>
-    <div class="keybox"><input id="keyIn" type="password" autocomplete="off" placeholder="sk-ant-..." aria-label="Anthropic API key"><button class="pri" id="keySave">Save key</button><button id="keyTest">Test</button><button class="ghost" id="keyDel">Remove</button></div>
+    <h2 style="margin:0">AI</h2>
+    <label>AI service<select id="provSel"><option value="gemini">Google Gemini (free)</option><option value="claude">Anthropic Claude (paid, pay per use)</option></select></label>
+    <div id="provHelpGemini" class="small" style="display:grid;gap:6px">
+      <p style="margin:0"><b>Free.</b> Gemini runs on Google's free tier, so nothing is ever billed. To get a key (about two minutes):</p>
+      <ol style="margin:0;padding-left:22px"><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> and sign in with a Google account.</li><li>Press <b>Create API key</b> and copy it (it starts with <code>AIza</code>).</li><li>Paste it below, press <b>Save key</b>, then <b>Test</b>.</li></ol>
+      <p class="mute" style="margin:0">The free tier has a daily allowance. When one model runs out the app moves to the next free one by itself; if they're all used up, it resets overnight. Google may use what's sent on the free tier to improve its products, so keep private details out of questions.</p>
+    </div>
+    <div id="provHelpClaude" class="small" hidden><p style="margin:0">Uses your own Anthropic API key from <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (add at least $5 of credit, and leave auto-reload off so it can never spend more). Typical use is a few dollars a month.</p></div>
+    <p class="small mute" style="margin:0">The key stays in this browser only and is sent only to the AI service you picked.</p>
+    <div class="keybox"><input id="keyIn" type="password" autocomplete="off" placeholder="AIza..." aria-label="API key"><button class="pri" id="keySave">Save key</button><button id="keyTest">Test</button><button class="ghost" id="keyDel">Remove</button></div>
     <div class="small" id="keyMsg"></div>
-    <label>Default model<select id="modelSel"></select></label>
-    <p class="small mute" style="margin:0">Quick jobs (briefing, live co-pilot) use Haiku; deep log analysis uses Opus. Everything else uses the default.</p>
-    <h3 style="margin-top:8px">Estimated spending</h3>
+    <label>Model<select id="modelSel"></select></label>
+    <p class="small mute" style="margin:0" id="modelNote"></p>
+    <h3 style="margin-top:8px" id="usageHead">Usage</h3>
     <div class="usage" id="usage"></div>
     <div class="row"><button class="ghost" id="usageReset">Reset counter</button></div>
   </div>
@@ -404,7 +411,7 @@
       <h2>How this app was made</h2>
       <p>This app was designed and written by Claude, an AI model made by Anthropic. It started from a plain-English description: a place for the owner's manuals, the repair records, help with diagnosis, and a way to plot FORScan data, for someone who'd rather the computer did the paperwork.</p>
       <p>Claude wrote all of it: the car drawings (as code), the CSV parser, the chart engine, the expression calculator, the ELM327 OBD-II driver and its simulator, the FFT behind the sound analyzer, the PDF indexing, and the automated tests that check every screen. No templates were used.</p>
-      <p>The same model then runs inside the app. When you ask a question, Claude searches your manuals, reads your service history and tool list, looks at your photos, and works through the problem with you.</p>
+      <p>Inside the app, the AI runs on Google's Gemini (free) or Anthropic's Claude, whichever is picked in Settings. When you ask a question, it searches your manuals, reads your service history and tool list, looks at your photos, and works through the problem with you.</p>
     </div>
     <div>
       <h2>What the AI does here</h2>
@@ -420,10 +427,10 @@
 
 <dialog id="snap" class="wide">
   <div class="row" style="justify-content:space-between"><h3>Snap and identify</h3><button class="ghost" id="snapX">Close</button></div>
-  <p class="small mute" style="margin:6px 0">A part, a leak, a warning light, a tire sidewall, a receipt, a VIN plate or a fuse box. Claude identifies it and files it in the right place.</p>
-  <div class="nokey" data-nokey hidden>Snap needs Claude. <a href="#settings">Add your API key in Settings</a>.</div>
+  <p class="small mute" style="margin:6px 0">A part, a leak, a warning light, a tire sidewall, a receipt, a VIN plate or a fuse box. <span class="ainame">Gemini</span> identifies it and files it in the right place.</p>
+  <div class="nokey" data-nokey hidden>Snap needs an AI key (Gemini's is free). <a href="#settings">Add your API key in Settings</a>.</div>
   <div class="row"><label class="btn pri" style="color:#fff;font-size:16px">Take or choose photo<input type="file" id="snapFile" accept="image/*" capture="environment" hidden></label><select id="snapV" class="vsel" style="width:auto" aria-label="Vehicle"></select></div>
-  <input id="snapNote" placeholder="Optional: what should Claude look at?" style="margin-top:8px">
+  <input id="snapNote" placeholder="Optional: what should the AI look at?" style="margin-top:8px">
   <img id="snapImg" class="snapprev" alt="" hidden>
   <div id="snapOut"></div>
 </dialog>

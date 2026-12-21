@@ -1,7 +1,7 @@
 // Shared UI helpers used by every view.
 import { S } from './db.js';
 import { esc, okColor, ymm, remStatus, pad } from './util.js';
-import { hasKey } from './ai.js';
+import { hasKey, provider } from './ai.js';
 import { plain } from './md.js';
 
 export const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -12,11 +12,11 @@ export const veh = id => S.vehicles.find(v => v.id === id);
 export const vehicles = () => [...S.vehicles].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || String(a.name).localeCompare(b.name));
 export const garageName = () => S.settings.garageName || "Dad's Garage";
 export const thinking = t => `<span class="thinking"><span class="spin"></span>${esc(t)}</span>`;
-export const aiErrText = e => e?.message || 'Something went wrong reaching Claude. Try again.';
+export const aiErrText = e => e?.message || 'Something went wrong reaching the AI. Try again.';
 /** Returns true if AI can run; otherwise shows a friendly message. */
 export function needKey(out) {
   if (hasKey()) return true;
-  const m = 'Add your Anthropic API key in Settings to use this.';
+  const m = provider() === 'gemini' ? 'Add your free Gemini key in Settings to use this.' : 'Add your Anthropic API key in Settings to use this.';
   if (out) out.innerHTML = `<div class="nokey">${m} <a href="#settings">Open Settings</a></div>`; else toast(m);
   return false;
 }
