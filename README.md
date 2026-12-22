@@ -8,7 +8,7 @@ A garage app for a home mechanic, built as a Christmas present. It keeps every c
 
 | Screen | What happens |
 | --- | --- |
-| **Garage** | The six cars (Arnold, Eastwood, Golfball, Frenchy, Zorro, Englewood), what's due, recent work, spending per car, and a short **AI briefing** each day. |
+| **Garage** | The six cars (Arnold, Eastwood, Golfball, Frenchy, Zorro, Inglewood), what's due, recent work, spending per car, and a short **AI briefing** each day. |
 | **Manuals** | Upload an owner's manual PDF. Every page is read on the phone so it can be searched. Then the AI reads it and **builds the car's spec sheet** (oil, coolant, transmission fluid, tire pressures, lug torque, bulbs, fuses) and **its maintenance schedule as reminders**, each one linked to its page. "Ask this manual" answers with page links that open the PDF at that page. |
 | **Ask** | The shop assistant. It searches your manuals, reads each car's history, schedule, spec sheet and your tool list, looks at photos, and cites manual pages. |
 | **Diagnose** | Describe a symptom or code. The AI runs one test at a time using tools you own, with the reading you should expect. Record each result as a number, pass/fail, by voice, or with a photo of the meter, and watch the ranked list of likely causes shift. Sessions are saved; the conclusion can be logged and turned into a job. |
@@ -82,7 +82,7 @@ FORScan itself runs on a Windows laptop. Export a log there (Data Log → save a
 - **Claude API version:** requests use `anthropic-version: 2026-10-21`, the current version per Anthropic's docs (the spec mentioned 2023-06-01, which still works; the newer one is recommended). Requests send no `temperature`, which that version removed.
 - **Structured AI output** uses forced tool calls (the model must fill in a JSON schema), so spec sheets, plans and diagnoses are reliable to parse.
 - **Manual intelligence** sends the AI the ~40 most relevant pages (found by on-device keyword search), not the whole PDF, which keeps each setup to roughly 10-15 cents on Claude and well within Gemini's free limits.
-- **Seed data:** the six cars load on first run. Engines are filled in only where known (Flex 3.5L V6, Montego 3.0L V6). Frenchy and Englewood have no year yet: the cards show "year?". A VIN photo via Snap fills in the year automatically.
+- **Seed data:** the six cars load on first run. Engines are filled in only where known (Flex 3.5L V6, Montego 3.0L V6). All six years are known; a car added later without one shows "year?" until a VIN photo via Snap fills it in.
 - **Gift note:** shown full-screen the first time the app opens and on the About page. The signature is blank; fill it in under Settings → Gift note.
 - **Restore replaces** everything rather than merging, so the result is predictable.
 - **pdf.js 3.11.174** is included in the repository (`vendor/`) so manuals work offline.

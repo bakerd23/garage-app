@@ -28,15 +28,15 @@ test('seed data, gift note on first open, and no-key prompts', async ({ page }) 
   await page.goto('/');
   await expect(page.locator('#welcome')).toBeVisible();
   await expect(page.locator('#wTitle')).toHaveText('Merry Christmas, Dad');
-  await expect(page.locator('#wMsg')).toContainText('Arnold, Eastwood, Golfball, Frenchy, Zorro and Englewood');
+  await expect(page.locator('#wMsg')).toContainText('Arnold, Eastwood, Golfball, Frenchy, Zorro and Inglewood');
   await page.click('#wGo');
   await expect(page.locator('#welcome')).toBeHidden();
   await expect(page.locator('.carcard')).toHaveCount(6);
-  await expect(page.locator('.carcard .nm')).toHaveText(['Arnold', 'Eastwood', 'Golfball', 'Frenchy', 'Zorro', 'Englewood']);
-  await expect(page.locator('.carcard').nth(3)).toContainText('year?');
-  await expect(page.locator('.carcard').nth(4)).toContainText('2013 Ford Edge');
+  await expect(page.locator('.carcard .nm')).toHaveText(['Arnold', 'Eastwood', 'Golfball', 'Frenchy', 'Zorro', 'Inglewood']);
+  await expect(page.locator('.carcard .meta')).toContainText(['2018 Ford Flex', '2008 Ford Escape', '2005 Mercury Montego', '2015 Jeep Wrangler', '2013 Ford Edge', '2011 Ford Taurus']);
+  await expect(page.locator('.carcard', { hasText: 'year?' })).toHaveCount(0);
   const cars = await page.evaluate(() => Object.fromEntries(window.__garage.S.vehicles.map(v => [v.name, v.color])));
-  expect(cars).toEqual({ Arnold: '#7d8389', Eastwood: '#f2f1ec', Golfball: '#f2f1ec', Frenchy: '#f2c318', Zorro: '#1c1c1c', Englewood: '#f2f1ec' });
+  expect(cars).toEqual({ Arnold: '#7d8389', Eastwood: '#f2f1ec', Golfball: '#f2f1ec', Frenchy: '#f2c318', Zorro: '#1c1c1c', Inglewood: '#f2f1ec' });
   await page.goto('/#ask');
   await expect(page.locator('#v-ask [data-nokey]')).toBeVisible();
   await expect(page.locator('#askSend')).toBeDisabled();
@@ -49,18 +49,22 @@ test('a garage set up before the car facts were known picks them up, keeping his
   // Turn this into an old garage: original placeholders, except a color he changed himself.
   await page.evaluate(async () => {
     const { db, S } = window.__garage;
-    const old = { Arnold: { color: '#2f3e4e' }, Eastwood: { color: '#8a1e1e' }, Golfball: { color: '#e9e7e1' }, Frenchy: { color: '#b9b09a' }, Zorro: { year: '' }, Englewood: { color: '#123456' } };
+    // Golfball's year was corrected by hand, so it must stay.
+    const old = { Arnold: { color: '#2f3e4e' }, Eastwood: { year: 2012, color: '#8a1e1e' }, Golfball: { year: 2004, color: '#e9e7e1' }, Frenchy: { year: '', color: '#b9b09a' }, Zorro: { year: '' }, Inglewood: { name: 'Englewood', year: '', color: '#123456' } };
     for (const v of S.vehicles) await db.put('vehicles', { ...v, ...old[v.name] });
-    const { seedRev, ...rest } = S.settings; await db.put('settings', rest);
+    const { seedRev, ...rest } = S.settings;
+    await db.put('settings', { ...rest, giftMessage: rest.giftMessage.replace('Inglewood', 'Englewood') });
   });
   await page.reload();
   await page.waitForFunction(() => window.__garage?.ready && window.__garage.S.ready);
   const got = await page.evaluate(() => Object.fromEntries(window.__garage.S.vehicles.map(v => [v.name, [v.year, v.color]])));
-  expect(got.Arnold[1]).toBe('#7d8389');
-  expect(got.Eastwood[1]).toBe('#f2f1ec');
-  expect(got.Frenchy[1]).toBe('#f2c318');
-  expect(got.Zorro[0]).toBe(2013);
-  expect(got.Englewood[1]).toBe('#123456');
-  expect(await page.evaluate(() => window.__garage.S.settings.seedRev)).toBe(2);
+  expect(got).toEqual({
+    Arnold: [2018, '#7d8389'], Eastwood: [2008, '#f2f1ec'], Golfball: [2004, '#f2f1ec'],
+    Frenchy: [2015, '#f2c318'], Zorro: [2013, '#1c1c1c'], Inglewood: [2011, '#123456'],
+  });
+  const st = await page.evaluate(() => window.__garage.S.settings);
+  expect(st.seedRev).toBe(3);
+  expect(st.giftMessage).toContain('Zorro and Inglewood each');
+  expect(st.giftMessage).not.toContain('Englewood');
   expect(errors).toEqual([]);
 });

@@ -18,16 +18,16 @@ import * as snap from './snap.js';
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
 
-Now Arnold, Eastwood, Golfball, Frenchy, Zorro and Englewood each have their own records, their manuals are in your pocket, and you've got a shop assistant that never gets tired of questions. It was built by AI, which seemed right for you.
+Now Arnold, Eastwood, Golfball, Frenchy, Zorro and Inglewood each have their own records, their manuals are in your pocket, and you've got a shop assistant that never gets tired of questions. It was built by AI, which seemed right for you.
 
 I hope you love it.`;
 const SEED = [
   { name: 'Arnold', year: 2018, make: 'Ford', model: 'Flex', engine: '3.5L V6', cyl: 6, color: '#7d8389' },
-  { name: 'Eastwood', year: 2012, make: 'Ford', model: 'Escape', engine: '', cyl: '', color: '#f2f1ec' },
-  { name: 'Golfball', year: 2006, make: 'Mercury', model: 'Montego', engine: '3.0L V6', cyl: 6, color: '#f2f1ec' },
-  { name: 'Frenchy', year: '', make: 'Jeep', model: 'Wrangler', engine: '', cyl: '', color: '#f2c318' },
+  { name: 'Eastwood', year: 2008, make: 'Ford', model: 'Escape', engine: '', cyl: '', color: '#f2f1ec' },
+  { name: 'Golfball', year: 2005, make: 'Mercury', model: 'Montego', engine: '3.0L V6', cyl: 6, color: '#f2f1ec' },
+  { name: 'Frenchy', year: 2015, make: 'Jeep', model: 'Wrangler', engine: '', cyl: '', color: '#f2c318' },
   { name: 'Zorro', year: 2013, make: 'Ford', model: 'Edge', engine: '', cyl: '', color: '#1c1c1c' },
-  { name: 'Englewood', year: '', make: 'Ford', model: 'Taurus', engine: '', cyl: '', color: '#f2f1ec' },
+  { name: 'Inglewood', year: 2011, make: 'Ford', model: 'Taurus', engine: '', cyl: '', color: '#f2f1ec' },
 ];
 const SEED_TOOLS = ['Digital multimeter', 'OBD-II adapter with FORScan', 'Floor jack and jack stands', '3/8" and 1/2" socket sets', 'Click-type torque wrench'];
 
@@ -40,8 +40,13 @@ const SEED_FIXES = [
   { rev: 2, name: 'Frenchy', was: { color: '#b9b09a' }, set: { color: '#f2c318' } },
   { rev: 2, name: 'Zorro', was: { year: '' }, set: { year: 2013 } },
   { rev: 2, name: 'Englewood', was: { color: '#7b8187' }, set: { color: '#f2f1ec' } },
+  { rev: 3, name: 'Eastwood', was: { year: 2012 }, set: { year: 2008 } },
+  { rev: 3, name: 'Golfball', was: { year: 2006 }, set: { year: 2005 } },
+  { rev: 3, name: 'Frenchy', was: { year: '' }, set: { year: 2015 } },
+  { rev: 3, name: 'Englewood', was: { year: '' }, set: { year: 2011 } },
+  { rev: 3, name: 'Englewood', was: { name: 'Englewood' }, set: { name: 'Inglewood' } },
 ];
-const SEED_REV = 2;
+const SEED_REV = 3;
 
 async function fixSeed() {
   if (!S.settings.seeded || (S.settings.seedRev || 1) >= SEED_REV) return;
@@ -53,7 +58,10 @@ async function fixSeed() {
     for (const [k, old] of Object.entries(fx.was)) if (String(v[k] ?? '').toLowerCase() === String(old).toLowerCase()) patch[k] = fx.set[k];
     if (Object.keys(patch).length) await db.put('vehicles', { ...v, ...patch });
   }
-  await db.put('settings', { ...S.settings, id: 'main', seedRev: SEED_REV });
+  const st = { ...S.settings, id: 'main', seedRev: SEED_REV };
+  // The gift note names the cars: correct the Taurus's spelling if the note still has the original wording.
+  if (from < 3 && st.giftMessage) st.giftMessage = st.giftMessage.replace('Zorro and Englewood each', 'Zorro and Inglewood each');
+  await db.put('settings', st);
 }
 
 async function seed() {
