@@ -11,7 +11,7 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch { return 
 
 /* ---------- providers, keys, models ---------- */
 export const PROVIDERS = {
-  gemini: { label: 'Google Gemini (free)', name: 'Gemini', company: 'Google', keyHint: 'AIza...', keyRe: /^AIza[0-9A-Za-z_-]{30,}$/, keyUrl: 'https://aistudio.google.com/apikey', keySite: 'aistudio.google.com' },
+  gemini: { label: 'Google Gemini (free)', name: 'Gemini', company: 'Google', keyHint: 'AIza...', keyRe: /^(AIza[0-9A-Za-z_-]{30,}|AQ\.[0-9A-Za-z_.-]{30,})$/, keyUrl: 'https://aistudio.google.com/apikey', keySite: 'aistudio.google.com' },
   claude: { label: 'Anthropic Claude (paid)', name: 'Claude', company: 'Anthropic', keyHint: 'sk-ant-...', keyRe: /^sk-ant-/, keyUrl: 'https://console.anthropic.com/settings/keys', keySite: 'console.anthropic.com' },
 };
 const PROV = 'garage-ai-provider', KEYS = { claude: 'garage-anthropic-key', gemini: 'garage-gemini-key' };
@@ -207,7 +207,10 @@ export function rankGemini(ids) {
   const of = k => info.filter(x => x.kind === k).map(x => x.id);
   const flash = of('flash'), lite = of('flash-lite'), pro = of('pro');
   const cap = a => [...new Set(a)].slice(0, 6);
-  return { default: cap([...flash, ...lite]), quick: cap([...lite, ...flash]), deep: cap([...pro.slice(0, 1), ...flash, ...lite]) };
+  // A pro model older than the newest flash is retired or paid-only for new keys, so deep starts with flash then.
+  const v = id => info.find(x => x.id === id).v;
+  const proOk = pro.length && (!flash.length || v(pro[0]) >= v(flash[0]));
+  return { default: cap([...flash, ...lite]), quick: cap([...lite, ...flash]), deep: cap([...(proOk ? pro.slice(0, 1) : []), ...flash, ...lite]) };
 }
 
 /** The model ids this key can use for generateContent (cached for a day). */
@@ -229,6 +232,12 @@ function markExhausted(model) { const e = exhausted(); e.m[model] = 1; ls.set(GE
 /** Models that ran out of free quota today (reset at midnight Pacific). */
 export const exhaustedToday = () => Object.keys(exhausted().m);
 
+// Models that just answered "high demand" are tried last for a few minutes, so the next question doesn't wait on them again.
+const busy = new Map(), BUSY_MS = 5 * 60e3;
+const isBusy = m => Date.now() - (busy.get(m) || -Infinity) < BUSY_MS;
+/** Exported for tests. */
+export const _busy = busy;
+
 async function chainFor(model, signal) {
   const m = String(model || '');
   const explicit = m && !m.startsWith('gemini:') && m !== 'auto' && /^gem/.test(m) ? m : null;
@@ -238,7 +247,8 @@ async function chainFor(model, signal) {
   if (!chain.length) chain = rankGemini(GEMINI_FALLBACK)[tier] || GEMINI_FALLBACK;
   if (explicit) chain = [explicit, ...chain.filter(x => x !== explicit)];
   const ex = exhausted().m;
-  return chain.filter(x => !ex[x]);
+  chain = chain.filter(x => !ex[x]);
+  return [...chain.filter(x => !isBusy(x)), ...chain.filter(isBusy)];
 }
 
 /** Convert a JSON Schema to the OpenAPI subset of the older `parameters` field. Exported for tests. */
@@ -387,7 +397,7 @@ async function geminiStream({ model, system, messages, tools, tool_choice, max_t
         break; // try the next free model
       }
       if (err.code === 'model_unavailable') { markExhausted(m); lastErr = err; break; }
-      if (err.code === 'overloaded' || err.code === 'server') { lastErr = err; break; }
+      if (err.code === 'overloaded' || err.code === 'server') { busy.set(m, Date.now()); lastErr = err; break; }
       throw err;
     }
   }

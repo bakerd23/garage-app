@@ -72,7 +72,7 @@ export async function mockClaude(page, handler) {
  * Like the real API, a request that drops a function call's thought signature is rejected with a 400.
  */
 export const GEMINI_TEST_KEY = 'AIzaSyE2E_TEST_KEY_0123456789abcdefghijk';
-export const GEMINI_TEST_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3.8-live', 'text-embedding-005'];
+export const GEMINI_TEST_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-pro-preview', 'gemini-3.8-live', 'text-embedding-005'];
 const tierName = m => /pro/.test(m) ? 'claude-opus-5-5' : /lite/.test(m) ? 'claude-haiku-5-5' : 'claude-sonnet-5-5';
 function parseClaudeSse(s) {
   const out = { text: '', tools: [], error: null }; const partial = {};

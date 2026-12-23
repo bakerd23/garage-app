@@ -36,7 +36,7 @@ function mockFetch(list, ...responses) {
   };
 }
 const gen = () => calls.filter(c => c.kind === 'gen');
-beforeEach(() => { store.clear(); ai.setProvider('gemini'); ai.setKey(KEY); });
+beforeEach(() => { store.clear(); ai._busy.clear(); ai.setProvider('gemini'); ai.setKey(KEY); });
 
 test('default provider is Gemini and model tiers map to Gemini chains', () => {
   store.clear(); assert.equal(ai.provider(), 'gemini'); assert.equal(ai.name(), 'Gemini');
@@ -51,7 +51,12 @@ test('rankGemini: text models only, stable before preview, newest first, tier or
   const r = ai.rankGemini([...MODELS, 'gemini-3.6-flash', 'gemini-3.6-flash-preview-09-2026', 'gemini-2.0-flash-001', 'gemini-flash-latest', 'gemini-3.8-flash-image']);
   assert.deepEqual(r.default.slice(0, 4), ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-2.0-flash-001']);
   assert.equal(r.quick[0], 'gemini-3.5-flash-lite');
-  assert.equal(r.deep[0], 'gemini-3.1-pro-preview'); assert.equal(r.deep[1], 'gemini-3.8-flash');
+  // 3.1 pro is older than 3.8 flash, so deep starts with the newest flash
+  assert.equal(r.deep[0], 'gemini-3.8-flash');
+  assert.equal(ai.rankGemini(['gemini-4-pro', 'gemini-3.8-flash']).deep[0], 'gemini-4-pro');
+  assert.equal(ai.rankGemini(['gemini-2.5-pro', 'gemini-3.8-flash']).deep[0], 'gemini-3.8-flash');
+  assert.ok(ai.PROVIDERS.gemini.keyRe.test('AQ.Ab0TESTKEY_fake-key.0123456789abcdefghijklmnop'));
+  assert.ok(ai.PROVIDERS.gemini.keyRe.test(KEY));
   for (const id of [...r.default, ...r.quick, ...r.deep]) assert.doesNotMatch(id, /live|tts|embed|image/);
   assert.ok(r.default.length <= 6);
 });
@@ -140,7 +145,7 @@ test('quick and deep tiers start on the right model; an explicit pick goes first
   mockFetch(MODELS, sse(textChunks('q')), sse(textChunks('d')));
   await ai.stream({ model: ai.modelFor('quick'), messages: [{ role: 'user', content: 'x' }] });
   await ai.stream({ model: ai.modelFor('deep'), messages: [{ role: 'user', content: 'x' }] });
-  assert.equal(gen()[0].model, 'gemini-3.5-flash-lite'); assert.equal(gen()[1].model, 'gemini-3.1-pro-preview');
+  assert.equal(gen()[0].model, 'gemini-3.5-flash-lite'); assert.equal(gen()[1].model, 'gemini-3.8-flash');
   ai.setDefaultModel('gemini-2.5-flash'); assert.equal(ai.modelFor(), 'gemini-2.5-flash');
   mockFetch(MODELS, sse(textChunks('p')));
   await ai.stream({ model: ai.modelFor(), messages: [{ role: 'user', content: 'x' }] });
@@ -179,6 +184,12 @@ test('unavailable model or overload moves on; schema rejection retries with the 
   mockFetch(MODELS, gErr(404, 'NOT_FOUND', 'models/gemini-3.8-flash is not found for API version v1beta'), gErr(503, 'UNAVAILABLE', 'The model is overloaded.'), sse(textChunks('third time lucky')));
   const msg = await ai.stream({ messages: [{ role: 'user', content: 'x' }] });
   assert.equal(ai.textOf(msg), 'third time lucky');
+  const answered = gen()[2].model, overloaded = gen()[1].model;
+  // the overloaded model goes to the back of the line for the next question
+  mockFetch(MODELS, sse(textChunks('quick')));
+  await ai.stream({ messages: [{ role: 'user', content: 'y' }] });
+  assert.equal(gen()[0].model, answered); assert.notEqual(gen()[0].model, overloaded);
+  ai._busy.clear();
   store.clear(); ai.setProvider('gemini'); ai.setKey(KEY);
   mockFetch(MODELS, gErr(400, 'INVALID_ARGUMENT', 'Invalid JSON payload received. Unknown name "parametersJsonSchema" at \'tools[0].function_declarations[0]\''), sse(callChunks([{ name: 'record', args: { a: 1 } }])));
   const r = await ai.extract({ content: 'x', schema: { type: 'object', properties: { a: { type: 'number' } } } });

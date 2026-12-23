@@ -1,5 +1,5 @@
 // Offline support: cache the app shell; AI calls always go to the network.
-const VERSION = 'garage-v4';
+const VERSION = 'garage-v5';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/core.js', 'js/db.js', 'js/ai.js', 'js/util.js', 'js/md.js', 'js/forscan.js', 'js/forscan-view.js', 'js/obd.js', 'js/live.js',
   'js/dtc.js', 'js/vin.js', 'js/dsp.js', 'js/sound.js', 'js/ask.js', 'js/manuals.js', 'js/workbench.js', 'js/job.js', 'js/snap.js',

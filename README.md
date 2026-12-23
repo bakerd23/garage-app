@@ -33,7 +33,7 @@ It then opens full-screen like an app and works offline, except for the AI featu
 The AI features use Google's **Gemini API free tier** by default, so nothing is billed.
 
 1. Go to **https://aistudio.google.com/apikey** and sign in with any Google account.
-2. Click **Create API key** and copy it (it starts with `AIza`).
+2. Click **Create API key** and copy it (it starts with `AIza` or `AQ.`).
 3. In the app, open **Settings**, check **AI service** says *Google Gemini (free)*, paste the key, tap **Save key**, then **Test**.
 
 How the free tier works in the app:
