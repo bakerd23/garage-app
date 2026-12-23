@@ -455,7 +455,16 @@ function bind() {
   $('#themeSel').onchange = e => { e.target.value ? localStorage.setItem('garage-theme', e.target.value) : localStorage.removeItem('garage-theme'); applyTheme(); forscan.redraw?.(); };
   $('#voiceSel').onchange = e => { localStorage.setItem('garage-voice', e.target.value); pickVoice(e.target.value); };
   $('#bkExport').onclick = async () => { $('#bkMsg').innerHTML = thinking('Packing up…'); try { const s = await db.exportBackup(p => $('#bkMsg').innerHTML = thinking('Packing files ' + Math.round(p * 100) + '%')); download('garage-backup-' + today() + '.json', s, 'application/json'); $('#bkMsg').textContent = `Backup downloaded (${(s.length / 1048576).toFixed(1)} MB). Keep it somewhere safe, like email or a cloud drive.`; } catch (e) { $('#bkMsg').textContent = 'Backup failed: ' + e.message; } };
-  $('#bkImport').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (!confirm('Restoring replaces everything on this device with the backup. Continue?')) return; $('#bkMsg').innerHTML = thinking('Restoring…'); try { const r = await db.importBackup(await f.text()); $('#bkMsg').textContent = `Restored ${r.vehicles} vehicles, ${r.services} log entries, ${r.manuals} manuals and ${r.blobs} files.`; setFilled = false; render(); } catch (err) { $('#bkMsg').textContent = err.message; } });
+  $('#bkImport').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    $('#bkMsg').innerHTML = thinking('Reading the file…');
+    let text; try { text = await f.text(); } catch (err) { $('#bkMsg').textContent = 'Could not read that file: ' + err.message; return; }
+    // A manuals pack only adds manuals, so it needs no warning.
+    const pack = /"kind"\s*:\s*"manuals-pack"/.test(text.slice(0, 200));
+    if (!pack && !confirm('Restoring replaces everything on this device with the backup. Continue?')) { $('#bkMsg').textContent = ''; return; }
+    $('#bkMsg').innerHTML = thinking(pack ? 'Adding manuals…' : 'Restoring…');
+    try { const r = await db.importBackup(text); $('#bkMsg').textContent = r.pack ? db.packMessage(r.pack) : `Restored ${r.vehicles} vehicles, ${r.services} log entries, ${r.manuals} manuals and ${r.blobs} files.`; setFilled = false; render(); } catch (err) { $('#bkMsg').textContent = err.message; }
+  });
   $('#setForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', garageName: $('#sf-name').value.trim(), giftTitle: $('#sf-title').value.trim(), giftMessage: $('#sf-msg').value.trim(), giftFrom: $('#sf-from').value.trim(), laborRate: num($('#sf-rate').value) || 120 }); toast('Saved'); });
   $('#wGo').onclick = () => { $('#welcome').hidden = true; try { localStorage.setItem('garage-welcomed', '1'); } catch { } };
   $('#fab').onclick = () => snap.openSnap();

@@ -94,8 +94,68 @@ export async function exportBackup(onProgress = () => { }) {
   for (const b of blobs) { onProgress(++i / blobs.length); out.blobs.push({ id: b.id, type: b.type, name: b.name || '', data: await blobToBase64(b.blob) }); }
   return JSON.stringify(out);
 }
+/* ---------- manuals pack: manuals (PDF + page text + spec sheet) that add to a garage instead of replacing it ---------- */
+const norm = s => String(s || '').trim().toLowerCase();
+const carKey = v => v ? { name: v.name || '', year: v.year || '', make: v.make || '', model: v.model || '' } : null;
+
+/** One file with the chosen manuals (all by default), each tagged with its car by name, year, make and model. */
+export async function exportPack(manualIds = null) {
+  const out = { app: 'garage', kind: 'manuals-pack', version: 1, exported: new Date().toISOString(), manuals: [] };
+  for (const m of S.manuals) {
+    if (manualIds && !manualIds.includes(m.id)) continue;
+    const b = m.blobId && await get('blobs', m.blobId); if (!b) continue;
+    const v = S.vehicles.find(x => x.id === m.vehicleId), sp = S.specs.find(s => s.manualId === m.id);
+    out.manuals.push({
+      car: carKey(v), title: m.title, size: m.size, fileName: b.name || '', pages: await pagesFor(m.id),
+      pdf: await blobToBase64(b.blob), specs: sp ? { built: sp.built, groups: sp.groups, summary: sp.summary || '' } : null,
+    });
+  }
+  return JSON.stringify(out);
+}
+
+/** Old names a car went by, so a pack made before a rename still finds it. */
+const AKA = { englewood: 'inglewood' };
+function findCar(c) {
+  if (!c) return null;
+  const n = norm(c.name), want = AKA[n] || n;
+  return S.vehicles.find(v => norm(v.name) === want) || S.vehicles.find(v => AKA[norm(v.name)] === n)
+    || (c.make && c.model && c.year ? S.vehicles.find(v => norm(v.make) === norm(c.make) && norm(v.model) === norm(c.model) && String(v.year) === String(c.year)) : null);
+}
+
+export const isPack = data => data?.app === 'garage' && data.kind === 'manuals-pack' && Array.isArray(data.manuals);
+
+/** Adds a pack's manuals to this garage. Nothing already here is changed; a manual that is already here is skipped. */
+export async function importPack(data, onProgress = () => { }) {
+  if (typeof data === 'string') { try { data = JSON.parse(data); } catch { throw Error('That file is not a manuals pack (it is not valid JSON).'); } }
+  if (!isPack(data)) throw Error('That file is not a manuals pack.');
+  const r = { added: [], skipped: [], noCar: [] }; let i = 0;
+  for (const p of data.manuals) {
+    onProgress(i++ / data.manuals.length);
+    const v = findCar(p.car);
+    if (!v) { r.noCar.push(p.title); continue; }
+    if (S.manuals.some(m => m.vehicleId === v.id && norm(m.title) === norm(p.title))) { r.skipped.push(p.title); continue; }
+    const blob = base64ToBlob(p.pdf, 'application/pdf'), blobId = await putBlob(blob, p.fileName || p.title + '.pdf'), id = uid();
+    const pages = Array.isArray(p.pages) ? p.pages.map(t => String(t ?? '')) : [];
+    if (pages.length) await putPages(id, pages);
+    await put('manuals', { id, vehicleId: v.id, title: p.title, blobId, size: blob.size, created: Date.now(), pages: pages.length, indexed: pages.length > 0, via: 'pack' });
+    if (p.specs?.groups && !S.specs.some(s => s.id === v.id)) await put('specs', { id: v.id, manualId: id, built: p.specs.built || '', groups: p.specs.groups, summary: p.specs.summary || '' });
+    r.added.push(`${p.title} (${v.name})`);
+  }
+  onProgress(1);
+  return r;
+}
+
+export function packMessage(r) {
+  const parts = [];
+  if (r.added.length) parts.push(`Added ${r.added.length} manual${r.added.length === 1 ? '' : 's'}: ${r.added.join(', ')}.`);
+  if (r.skipped.length) parts.push(`${r.skipped.length} ${r.skipped.length === 1 ? 'was' : 'were'} already here.`);
+  if (r.noCar.length) parts.push(`No matching car for: ${r.noCar.join(', ')}. Add the car first, then load the pack again.`);
+  return parts.join(' ') || 'The pack was empty.';
+}
+
 export async function importBackup(text) {
   let data; try { data = JSON.parse(text); } catch { throw Error('That file is not a garage backup (it is not valid JSON).'); }
+  if (isPack(data)) return { pack: await importPack(data) };
   if (data?.app !== 'garage' || !data.stores) throw Error('That file is not a garage backup.');
   await wipe();
   const d = await openDb();

@@ -73,6 +73,7 @@ nav a.on{border-bottom-color:var(--yel)}
 .fc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
 /* log */
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:32px;align-items:start}
+.split-man{grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr)}
 @media(max-width:860px){.split{grid-template-columns:1fr}}
 .quick{background:var(--panel);border-radius:6px;padding:14px;margin-bottom:16px}
 .mic.live{background:var(--red);border-color:var(--red);color:#fff}

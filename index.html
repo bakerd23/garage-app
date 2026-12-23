@@ -268,10 +268,17 @@
 </div></section>
 
 <!-- MANUALS -->
-<section id="v-manuals" class="band" hidden><div class="wrap split" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr)">
+<section id="v-manuals" class="band" hidden><div class="wrap split split-man">
   <div>
     <h1 style="margin-bottom:14px">Manuals</h1>
     <div class="list" id="manList"></div>
+    <div class="card" id="packCard" style="margin-top:20px;display:grid;gap:8px">
+      <h3>Load a manuals pack</h3>
+      <p class="small mute" style="margin:0">A pack file holds manuals that are already read and indexed. Its manuals are added to the right cars; nothing here is replaced.</p>
+      <label class="btn" style="color:var(--ink);font-size:16px;justify-self:start">Choose pack file<input type="file" id="packIn" accept=".json,application/json" hidden></label>
+      <div id="packProg" hidden><div class="prog"><i id="packBar"></i></div></div>
+      <div class="small" id="packMsg" role="status"></div>
+    </div>
     <form id="manForm" class="card" style="margin-top:20px;display:grid;gap:10px">
       <h3>Add a manual (PDF)</h3>
       <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. Every page is read and indexed on this device; then <span class="ainame">Gemini</span> builds the car's spec sheet and maintenance schedule from it, with page links.</p>

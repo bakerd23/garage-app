@@ -52,6 +52,12 @@ If he ends up using it a lot and the free allowance gets in the way, switch **Se
 
 Each service keeps its own key, so switching back and forth doesn't lose either. Settings shows a running cost estimate for Claude (the Anthropic Console has the real bill). Rough costs: a shop-assistant answer is about 3-8 cents; building a spec sheet from a manual about 10-15 cents; a deep log analysis 10-20 cents; the daily briefing a fraction of a cent. Typical use is a few dollars a month. Models on Claude: Sonnet 5.5 by default, Opus 5.5 for deep analysis, Haiku 5.5 for quick jobs.
 
+## Manuals pack
+
+Manuals can be loaded ahead of time as one **pack file**: the PDFs plus the text of every page, already read and indexed, each tagged with its car. On the phone, open **Manuals → Choose pack file** (or **Settings → Restore from file**) and pick it. A pack only adds manuals: it matches each to its car by name, never replaces anything, and loading it twice adds nothing.
+
+To make one: put the PDFs in a folder, named `<Car>-<title>.pdf` (for example `Arnold-2018-Ford-Flex-Owners-Manual.pdf`), then run `node tools/make-pack.mjs <folder> <pack.json>`. It runs the app locally and uploads each PDF through the real Manuals page. Owner's manuals belong to the automakers, so packs are for loading on your own device and stay out of this public repo.
+
 ## Backup
 
 Everything lives on the device you're using (in the browser's storage), not in the cloud. To keep it safe, or to move it between phone and computer:

@@ -40,6 +40,7 @@ export async function searchManuals(query, vehicleId, manualId, limit = 6) {
 function render() {
   const html = vehicles().map(v => S.manuals.filter(m => m.vehicleId === v.id).map(m => `<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">${esc(v.name)}${m.pages ? ' · ' + m.pages + ' pages' : ''}${m.indexed ? '' : ' · not searchable yet'}${S.specs.find(s => s.manualId === m.id) ? ' · spec sheet built' : ''}</div></div><div class="row" style="gap:2px"><button class="ghost" data-openman="${esc(m.id)}">Open</button><button class="ghost" data-specman="${esc(m.id)}" data-ai>Specs</button><button class="ghost" data-delman="${esc(m.id)}" aria-label="Delete ${esc(m.title)}">Delete</button></div></div>`).join('')).join('');
   $('#manList').innerHTML = html || '<p class="mute">No manuals yet. Add the first one below.</p>';
+  $('#packCard').hidden = S.manuals.length > 0;
 }
 
 async function upload(e) {
@@ -171,6 +172,15 @@ async function askManual(e) {
 
 export function init() {
   $('#manForm').addEventListener('submit', upload);
+  $('#packIn').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const bar = $('#packBar'), msg = $('#packMsg'); $('#packProg').hidden = false; bar.style.width = '2%'; msg.textContent = 'Reading the pack…';
+    try {
+      const r = await db.importPack(await f.text(), p => { bar.style.width = (5 + 95 * p).toFixed(1) + '%'; msg.textContent = 'Adding manuals…'; });
+      msg.textContent = db.packMessage(r); render(); enter();
+    } catch (err) { msg.textContent = err?.message || 'Could not load that pack.'; }
+    $('#packProg').hidden = true;
+  });
   const armed = {};
   $('#manList').addEventListener('click', async e => {
     const sb = e.target.closest('[data-specman]'); if (sb) { openManual(sb.dataset.specman, 1); buildSpecs(sb.dataset.specman, $('#maOut')); return; }
