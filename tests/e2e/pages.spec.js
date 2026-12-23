@@ -22,16 +22,32 @@ for (const scheme of ['light', 'dark']) {
   });
 }
 
-test('seed data, gift note on first open, and no-key prompts', async ({ page }) => {
+test('seed data, a guided tour on first open, and no-key prompts', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('garage-auto-manuals', 'off'));
   await page.goto('/');
-  await expect(page.locator('#welcome')).toBeVisible();
-  await expect(page.locator('#wTitle')).toHaveText('Merry Christmas, Dad');
-  await expect(page.locator('#wMsg')).toContainText('Arnold, Eastwood, Golfball, Frenchy, Zorro and Inglewood');
-  await page.click('#wGo');
-  await expect(page.locator('#welcome')).toBeHidden();
+  // First open: a walkthrough of the features, not a note.
+  await expect(page.locator('#tour')).toBeVisible();
+  await expect(page.locator('#tourT')).toHaveText("Welcome to Dad's Garage");
+  await page.click('#tourNext');
+  await expect(page.locator('#tourT')).toHaveText('Every car has its own page');
+  await expect(page.locator('#tourX')).toContainText('Arnold, Eastwood, Golfball, Frenchy, Zorro and Inglewood');
+  // The spotlight slides into place, so wait until it surrounds the control.
+  const spot = sel => expect(async () => { const [h, t] = await Promise.all([page.locator('#tourHole').boundingBox(), page.locator(sel).first().boundingBox()]); expect(h.x).toBeLessThanOrEqual(t.x + 1); expect(h.y).toBeLessThanOrEqual(t.y + 1); expect(h.x + h.width).toBeGreaterThanOrEqual(Math.min(t.x + t.width, page.viewportSize().width - 8) - 1); }).toPass({ timeout: 4000 });
+  await spot('#cars');
+  await page.click('#tourNext'); await expect(page.locator('#tourT')).toHaveText('It remembers'); await spot('#memCard');
+  // Every step lands on its page and spotlights a control that is really there.
+  const titles = [];
+  for (let i = 0; i < 20; i++) {
+    const t = await page.locator('#tourT').textContent(); titles.push(t);
+    if (t === "That's the tour") break;
+    await page.click('#tourNext');
+    await expect(page.locator('#tourT')).not.toHaveText(t);
+  }
+  expect(titles).toContain('FORScan logs'); expect(titles).toContain('Hands-free jobs'); expect(titles).toContain('See and edit what it knows');
+  await page.click('#tourNext'); // Done
+  await expect(page.locator('#tour')).toBeHidden(); await expect(page).toHaveURL(/#garage$/);
   await expect(page.locator('.carcard')).toHaveCount(6);
   await expect(page.locator('.carcard .nm')).toHaveText(['Arnold', 'Eastwood', 'Golfball', 'Frenchy', 'Zorro', 'Inglewood']);
   await expect(page.locator('.carcard .meta')).toContainText(['2018 Ford Flex', '2008 Ford Escape', '2005 Mercury Montego', '2015 Jeep Wrangler', '2013 Ford Edge', '2011 Ford Taurus']);
@@ -41,7 +57,8 @@ test('seed data, gift note on first open, and no-key prompts', async ({ page }) 
   await page.goto('/#ask');
   await expect(page.locator('#v-ask [data-nokey]')).toBeVisible();
   await expect(page.locator('#askSend')).toBeDisabled();
-  await page.reload(); await expect(page.locator('#welcome')).toBeHidden();
+  await page.reload(); await page.waitForFunction(() => window.__garage?.ready); await expect(page.locator('#tour')).toBeHidden(); // only once
+  await page.goto('/#about'); await page.click('#tourAbout'); await expect(page.locator('#tour')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('#tour')).toBeHidden();
   expect(errors).toEqual([]);
 });
 

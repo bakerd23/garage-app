@@ -42,11 +42,11 @@ test('the setup link turns on the AI, signs the note, brings the manuals code an
   await page.addInitScript(() => localStorage.setItem('garage-auto-manuals', 'off'));
   await page.goto(link);
   await page.waitForFunction(() => window.__garage?.ready);
-  await expect(page.locator('#welcome')).toBeVisible();
-  await expect(page.locator('#wFrom')).toContainText('Your kid');
+  await expect(page.locator('#tour')).toBeVisible();
+  await expect(page.locator('#tourX')).toContainText('Set up for you by Your kid');
   expect(page.url()).toMatch(/#garage$/);
   expect(await page.evaluate(() => ['garage-ai-provider', 'garage-gemini-key', 'garage-relay-code'].map(k => localStorage.getItem(k)))).toEqual(['gemini', GEMINI_TEST_KEY, CODE]);
-  await page.click('#wGo');
+  await page.click('#tourSkip');
   await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeEnabled();
   // A damaged link is harmless.
   await page.goto('/#setup=@@@'); await page.reload();

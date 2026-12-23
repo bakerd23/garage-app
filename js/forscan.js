@@ -105,16 +105,22 @@ export function summarize(L, NB = 48, maxCh = 24) {
   }).join('\n');
 }
 
-/** Find a channel by fuzzy role. */
-export function findCh(L, role) {
-  const R = {
-    rpm: /\brpm\b|engine speed/i, speed: /vehicle speed|\bvss\b|\bspeed\b/i, ect: /coolant|\bect\b/i,
-    stft1: /(stft|short.?term.*trim).*(b(ank)?\s*1|1)|^stft$/i, ltft1: /(ltft|long.?term.*trim).*(b(ank)?\s*1|1)|^ltft$/i,
-    stft2: /(stft|short.?term.*trim).*(b(ank)?\s*2|2)/i, ltft2: /(ltft|long.?term.*trim).*(b(ank)?\s*2|2)/i,
-    o2: /(o2|ho2s).*(b1\s*s1|11|bank\s*1\s*sensor\s*1)/i, maf: /\bmaf\b|mass air/i, tps: /throttle/i, load: /load/i, iat: /intake air temp|\biat\b/i, volt: /volt/i,
-  };
-  return allCh(L).find(c => R[role]?.test(c.name)) || null;
-}
+/**
+ * Find a channel by fuzzy role. Understands generic OBD-II names ("STFT B1", "Short term fuel trim bank 1") and
+ * FORScan's Ford PID names ("SHRTFT1", "LONGFT2", "VPWR", "TFT", "O2S11").
+ */
+const ST = /stft|shrtft|short.?term.*trim/i, LT = /ltft|longft|long.?term.*trim/i;
+const bankN = (n, name) => new RegExp(`b(ank)?\\s*${n}(?!\\d)|(stft|shrtft|ltft|longft)\\s*${n}(?!\\d)`, 'i').test(name);
+const ROLE = {
+  rpm: n => /\brpm\b|engine speed/i.test(n), speed: n => /vehicle speed|\bvss\b|\bspeed\b/i.test(n), ect: n => /coolant|\bect\b/i.test(n),
+  stft1: n => ST.test(n) && (bankN(1, n) || !bankN(2, n)), ltft1: n => LT.test(n) && (bankN(1, n) || !bankN(2, n)),
+  stft2: n => ST.test(n) && bankN(2, n), ltft2: n => LT.test(n) && bankN(2, n),
+  o2: n => /(o2|ho2s).*(b1\s*s1|11|bank\s*1\s*sensor\s*1)/i.test(n), maf: n => /\bmaf\b|mass air/i.test(n) && !/volt/i.test(n), tps: n => /throttle|\btp\b/i.test(n), load: n => /load/i.test(n), iat: n => /intake air temp|\biat\b/i.test(n),
+  volt: n => /module voltage|battery|vpwr|system voltage|ecu.?volt|^volt/i.test(n), tft: n => /\btft\b|trans\w*.*temp/i.test(n), knock: n => /knock|\bkr\b|spark.*retard/i.test(n),
+};
+export function findCh(L, role) { const f = ROLE[role]; return f ? allCh(L).find(c => f(c.name)) || null : null; }
+const isMisfire = n => /misf|mf_?cyl|misfire/i.test(n);
+const toF = (c, v) => /c/i.test(c.unit || '') && !/f/i.test(c.unit || '') ? v * 9 / 5 + 32 : v;
 
 /**
  * Offline anomaly detection (no AI). Returns findings like the AI's:
@@ -167,9 +173,36 @@ export function detectAnomalies(L) {
     if (dur > 30 && rate < .3) out.push({ title: 'Upstream O2 sensor switching slowly', detail: `The front O2 sensor crossed 0.45 V only ${rate.toFixed(2)} times per second once warm. A healthy sensor in closed loop switches about 1-5 times per second; a lazy one can cause poor economy.`, severity: 'watch', channels: [o2.name], t0: null, t1: null });
     else if (dur > 30) out.push({ title: 'Upstream O2 sensor is switching', detail: `About ${rate.toFixed(1)} switches per second when warm, which looks healthy.`, severity: 'ok', channels: [o2.name], t0: null, t1: null });
   }
+  // Bank against bank: one lean bank points at something only that bank shares; both lean points at MAF or fuel.
+  const s1 = findCh(L, 'stft1'), s2 = findCh(L, 'stft2');
+  if (s1 && s2) {
+    const l1 = findCh(L, 'ltft1'), l2 = findCh(L, 'ltft2'); let a1 = 0, a2 = 0, k = 0;
+    for (let i = 0; i < n; i++) { if (ect && toF(ect, ect.v[i]) < 150) continue; if (rpm && rpm.v[i] < 400) continue; a1 += s1.v[i] + (l1 ? l1.v[i] || 0 : 0); a2 += s2.v[i] + (l2 ? l2.v[i] || 0 : 0); k++; }
+    if (k > 20) {
+      a1 /= k; a2 /= k; const d = a1 - a2;
+      if (Math.abs(d) > 8) out.push({ title: `Bank ${d > 0 ? 1 : 2} leaner than bank ${d > 0 ? 2 : 1}`, detail: `Total fuel trim averaged ${a1.toFixed(1)}% on bank 1 and ${a2.toFixed(1)}% on bank 2 once warm. When only one bank is off, look at what that bank alone has: an intake gasket or vacuum leak on that side, an injector, or that bank's O2 sensor. A MAF or fuel-pressure fault would move both banks together.`, severity: Math.abs(d) > 12 ? 'problem' : 'watch', channels: [s1.name, s2.name, ...(l1 ? [l1.name] : []), ...(l2 ? [l2.name] : [])], t0: null, t1: null });
+      else if (a1 > 8 && a2 > 8) out.push({ title: 'Both banks lean by about the same amount', detail: `Total trim averaged ${a1.toFixed(1)}% and ${a2.toFixed(1)}%. A problem shared by both banks points at the MAF sensor (dirty or reading low), low fuel pressure, or a leak common to both (PCV, brake booster, throttle body gasket).`, severity: 'watch', channels: [s1.name, s2.name], t0: null, t1: null });
+    }
+  }
+  const volt = findCh(L, 'volt');
+  if (volt) {
+    let s = 0, k = 0, mn = Infinity, mi = 0; for (let i = 0; i < n; i++) { if (rpm && rpm.v[i] < 500) continue; const v = volt.v[i]; if (!isFinite(v)) continue; s += v; k++; if (v < mn) { mn = v; mi = i; } }
+    if (k > 20) {
+      const avg = s / k;
+      if (avg < 13.2) out.push({ title: 'Charging voltage low', detail: `With the engine running, system voltage averaged ${avg.toFixed(2)} V. A healthy charging system holds about 13.5–14.8 V. Check the battery terminals and ground straps, the belt, and the alternator output.`, severity: avg < 12.8 ? 'problem' : 'watch', channels: [volt.name], t0: null, t1: null });
+      else if (avg > 15.0) out.push({ title: 'Charging voltage high', detail: `System voltage averaged ${avg.toFixed(2)} V with the engine running, above the usual 13.5–14.8 V. An overcharging alternator or regulator can cook the battery and modules.`, severity: 'problem', channels: [volt.name], t0: null, t1: null });
+      else out.push({ title: 'Charging voltage normal', detail: `System voltage averaged ${avg.toFixed(2)} V with the engine running (healthy is about 13.5–14.8 V)${mn < 12 ? `, though it dipped to ${mn.toFixed(2)} V once` : ''}.`, severity: mn < 12 ? 'watch' : 'ok', channels: [volt.name], t0: mn < 12 ? r3(Math.max(0, t[mi] - 5)) : null, t1: mn < 12 ? r3(t[mi] + 5) : null });
+    }
+  }
+  const tft = findCh(L, 'tft');
+  if (tft) { let mx = -Infinity, mi = 0; for (let i = 0; i < n; i++) { const v = toF(tft, tft.v[i]); if (v > mx) { mx = v; mi = i; } } if (mx > 240) out.push({ title: 'Transmission fluid running hot', detail: `Transmission fluid reached ${mx.toFixed(0)}°F. Above about 240°F fluid life drops fast; check the fluid level and condition and the cooler, especially when towing.`, severity: mx > 260 ? 'problem' : 'watch', channels: [tft.name], t0: r3(Math.max(0, t[mi] - 20)), t1: r3(t[mi]) }); }
+  const mfs = allCh(L).filter(c => isMisfire(c.name)).map(c => { let mn = Infinity, mx = -Infinity, first = -1; for (let i = 0; i < n; i++) { const v = c.v[i]; if (!isFinite(v)) continue; if (v < mn) mn = v; if (v > mx) mx = v; if (first < 0 && i > 0 && v > c.v[i - 1]) first = i; } return { c, count: mx - mn, first }; }).filter(x => x.count >= 3).sort((a, b) => b.count - a.count);
+  if (mfs.length) out.push({ title: mfs.length === 1 ? `Misfires counted on ${mfs[0].c.name}` : `Misfires counted on ${mfs.length} cylinders`, detail: `The misfire counters rose during the log: ${mfs.slice(0, 4).map(x => x.c.name + ' +' + Math.round(x.count)).join(', ')}. ${mfs.length === 1 ? 'One cylinder points at that cylinder\'s coil, plug or injector: swap the coil with a neighbor and see if the misfire follows.' : 'Several cylinders at once points at something shared: fuel pressure, a vacuum leak, or ignition supply.'}`, severity: 'problem', channels: mfs.slice(0, 4).map(x => x.c.name), t0: mfs[0].first >= 0 ? r3(Math.max(0, t[mfs[0].first] - 10)) : null, t1: mfs[0].first >= 0 ? r3(Math.min(T, t[mfs[0].first] + 20)) : null });
+  const kn = findCh(L, 'knock');
+  if (kn) { const s = chStats(kn); const mx = Math.max(Math.abs(s.mx), Math.abs(s.mn)); if (mx > 6) { const i = kn.v.findIndex(v => Math.abs(v) === mx); out.push({ title: 'Knock retard', detail: `The computer pulled up to ${mx.toFixed(1)}° of timing for knock. Occasional small retard is normal; repeated retard under load points at low-octane fuel, carbon, or running hot.`, severity: mx > 10 ? 'problem' : 'watch', channels: [kn.name], t0: i >= 0 ? r3(Math.max(0, t[i] - 5)) : null, t1: i >= 0 ? r3(t[i] + 5) : null }); } }
   if (!out.length) out.push({ title: 'Nothing unusual found', detail: 'The automatic checks (fuel trims, warm-up, idle stability, O2 switching) found nothing out of range. AI analysis can look deeper.', severity: 'ok', channels: [], t0: null, t1: null });
   const rank = { problem: 0, watch: 1, ok: 2 };
-  return out.sort((a, b) => rank[a.severity] - rank[b.severity]).slice(0, 10);
+  return out.sort((a, b) => rank[a.severity] - rank[b.severity]).slice(0, 12);
 }
 
 /** Thin a log for storage: returns {t, ch:[{name,unit,v}]} with at most ~maxPts points per channel. */
@@ -184,4 +217,66 @@ export function logToCsv(L) {
   const cs = allCh(L); const rows = ['Time (s),' + cs.map(c => `${c.name}${c.unit ? ' (' + c.unit + ')' : ''}`).join(',')];
   for (let i = 0; i < L.t.length; i++) rows.push([r3(L.t[i]), ...cs.map(c => isFinite(c.v[i]) ? r3(c.v[i]) : '')].join(','));
   return rows.join('\n');
+}
+
+
+/* ---------- fuel trim map ---------- */
+export const RPM_BINS = [0, 900, 1500, 2000, 2500, 3000, Infinity];
+export const LOAD_BINS = [0, 20, 40, 60, 80, Infinity];
+/**
+ * Total fuel trim (short + long term) averaged in RPM × load cells, warm engine only. Where the trim goes lean
+ * tells the classic story: lean at idle that fades with load = vacuum leak; lean that grows with load = fuel
+ * delivery; lean everywhere = MAF or fuel pressure. Returns null without trim, RPM and load (or throttle) channels.
+ */
+export function trimMap(L, bank = 1) {
+  const st = findCh(L, 'stft' + bank), rpm = findCh(L, 'rpm'); if (!st || !rpm) return null;
+  const lt = findCh(L, 'ltft' + bank), ect = findCh(L, 'ect'); let ld = findCh(L, 'load'), loadName = 'Load %'; if (!ld) { ld = findCh(L, 'tps'); loadName = 'Throttle %'; } if (!ld) return null;
+  const R = RPM_BINS.length - 1, C = LOAD_BINS.length - 1, sum = [...Array(R)].map(() => Array(C).fill(0)), cnt = [...Array(R)].map(() => Array(C).fill(0));
+  const bin = (edges, v) => { for (let k = 0; k < edges.length - 1; k++) if (v < edges[k + 1]) return k; return edges.length - 2; };
+  let idle = [0, 0], low = [0, 0], high = [0, 0], used = 0;
+  for (let i = 0; i < L.t.length; i++) {
+    const r = rpm.v[i], l = ld.v[i], tr = st.v[i] + (lt ? lt.v[i] || 0 : 0); if (!isFinite(r) || !isFinite(l) || !isFinite(tr) || r < 400) continue;
+    if (ect && toF(ect, ect.v[i]) < 150) continue; // cold engine: open loop, trims don't mean much
+    const a = bin(RPM_BINS, r), b = bin(LOAD_BINS, l); sum[a][b] += tr; cnt[a][b]++; used++;
+    if (r < 900) { idle[0] += tr; idle[1]++; } if (l < 40) { low[0] += tr; low[1]++; } if (l >= 60) { high[0] += tr; high[1]++; }
+  }
+  if (used < 20) return null;
+  const av = p => p[1] >= 10 ? p[0] / p[1] : null, I = av(idle), Lo = av(low), Hi = av(high);
+  const cells = sum.map((row, a) => row.map((s, b) => cnt[a][b] ? { avg: r3(s / cnt[a][b]), n: cnt[a][b] } : null));
+  let verdict = 'Fuel trims stay within about ±8% across the conditions in this log. Nothing points to a fueling problem.', pattern = 'ok';
+  const lowSide = I ?? Lo;
+  if (lowSide != null && lowSide > 8 && (Hi == null || Hi < lowSide - 4)) { verdict = 'Lean at idle and light load, getting better as load rises. That is the classic sign of unmetered air: a vacuum leak (intake gasket, PCV valve or hose, brake booster line) matters most when airflow is small.'; pattern = 'vacuum'; }
+  else if (Hi != null && Hi > 8 && (lowSide == null || Hi > lowSide + 4)) { verdict = 'Leaner as load rises. That points at fuel delivery: a weak pump, clogged filter, failing regulator or restricted injectors can\'t keep up when demand is high.'; pattern = 'fuel'; }
+  else if (lowSide != null && Hi != null && lowSide > 8 && Hi > 8) { verdict = 'Lean by about the same amount everywhere. A MAF sensor reading low (often just dirty) or low fuel pressure shifts all conditions alike.'; pattern = 'maf'; }
+  else if (lowSide != null && lowSide < -8 && (Hi == null || Hi > lowSide + 4)) { verdict = 'Rich at idle, better under load: look for a leaking injector, a stuck-open purge valve, or high fuel pressure at idle.'; pattern = 'rich-idle'; }
+  else if ((lowSide ?? 0) < -8 || (Hi ?? 0) < -8) { verdict = 'Running rich in part of the range: check for leaking injectors, a MAF reading high, or high fuel pressure.'; pattern = 'rich'; }
+  return { bank, loadName, rpmBins: RPM_BINS, loadBins: LOAD_BINS, cells, idle: I == null ? null : r3(I), low: Lo == null ? null : r3(Lo), high: Hi == null ? null : r3(Hi), verdict, pattern, samples: used, channels: [st.name, ...(lt ? [lt.name] : []), rpm.name, ld.name] };
+}
+
+/* ---------- per-log health numbers, for trends across saved logs ---------- */
+/** A few numbers that are comparable from one log to the next (null where the log lacks the channel). */
+export function logMetrics(L) {
+  const n = L.t.length, rpm = findCh(L, 'rpm'), spd = findCh(L, 'speed'), ect = findCh(L, 'ect'), st = findCh(L, 'stft1'), lt = findCh(L, 'ltft1'), volt = findCh(L, 'volt');
+  const warm = i => !ect || toF(ect, ect.v[i]) >= 160;
+  const avgWhere = (f, pred) => { let s = 0, k = 0; for (let i = 0; i < n; i++) if (pred(i)) { const v = f(i); if (isFinite(v)) { s += v; k++; } } return k >= 10 ? r3(s / k) : null; };
+  const tot = i => st.v[i] + (lt ? lt.v[i] || 0 : 0);
+  const idle = i => warm(i) && (spd ? spd.v[i] < 1 : true) && (rpm ? rpm.v[i] > 300 && rpm.v[i] < 1100 : true);
+  const cruise = i => warm(i) && spd && spd.v[i] > 30;
+  return {
+    idleTrim: st ? avgWhere(tot, idle) : null,
+    cruiseTrim: st && spd ? avgWhere(tot, cruise) : null,
+    ltft: lt ? avgWhere(i => lt.v[i], warm) : null,
+    maxEct: ect ? r3(toF(ect, chStats(ect).mx)) : null,
+    volts: volt ? avgWhere(i => volt.v[i], i => !rpm || rpm.v[i] > 500) : null,
+    idleRpmSd: rpm ? (() => { const v = []; for (let i = 0; i < n; i++) if (idle(i)) v.push(rpm.v[i]); return v.length >= 20 ? r3(chStats({ v }).sd) : null; })() : null,
+    duration: r3(L.t[n - 1]),
+  };
+}
+
+/** Points for an X-Y scatter, thinned to at most max points, within the time window [t0, t1]. */
+export function xyPoints(L, xName, yName, t0 = 0, t1 = Infinity, max = 5000) {
+  const x = allCh(L).find(c => c.name === xName), y = allCh(L).find(c => c.name === yName); if (!x || !y) return [];
+  const i0 = lb(L.t, t0), i1 = Math.min(L.t.length, lb(L.t, t1 + 1e-9)), step = Math.max(1, Math.ceil((i1 - i0) / max)), out = [];
+  for (let i = i0; i < i1; i += step) if (isFinite(x.v[i]) && isFinite(y.v[i])) out.push([x.v[i], y.v[i], L.t[i]]);
+  return out;
 }

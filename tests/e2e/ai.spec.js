@@ -42,6 +42,7 @@ for (const provider of ['claude', 'gemini']) test.describe(provider, () => {
     const errors = await boot(page, { key: true, provider });
     const reqs = await mockAI(page, (body, n) => {
       if (forced(body) === 'record_specs') return { sse: sseTool('record_specs', { groups: {}, schedule: [], summary: 'none' }) };
+      if (forced(body) === 'remember') return { sse: sseTool('remember', { title: 'Arnold oil', summary: 'Oil type and capacity for Arnold.', notes: [] }) };
       const last = body.messages[body.messages.length - 1];
       if (Array.isArray(last.content) && last.content.some(b => b.type === 'tool_result')) {
         const tr = last.content.find(b => b.type === 'tool_result'); const results = JSON.parse(tr.content);
@@ -56,14 +57,16 @@ for (const provider of ['claude', 'gemini']) test.describe(provider, () => {
     await page.setInputFiles('#askPhoto', { name: 'dip.png', mimeType: 'image/png', buffer: TINY_PNG });
     await page.fill('#askIn', 'What oil does Arnold take?'); await page.click('#askSend');
     await expect(page.locator('.msg.a').last()).toContainText('6.0 qt');
-    await expect(page.locator('.msg.a').last()).toContainText('search manual');
+    await expect(page.locator('.msg.a').last()).toContainText('Searched the manuals');
     const cite = page.locator('.msg.a .cite'); await expect(cite).toHaveText(/p.\s3/);
     expect(reqs.length).toBe(2);
     const first = reqs[0].body; expect(first.system[0].text).toContain('Arnold'); expect(first.tools.map(t => t.name)).toContain('search_manual');
     const img = first.messages[0].content.find(b => b.type === 'image'); expect(img.source.type).toBe('base64'); expect(img.source.media_type).toMatch(/image\/(png|jpeg)/);
     const second = reqs[1].body.messages; expect(second[1].role).toBe('assistant'); expect(second[2].content[0].type).toBe('tool_result');
     await cite.click(); await expect(page.locator('#mvPage')).toHaveValue('3');
-    await page.goto('/#settings'); await expect(page.locator('#usage')).toContainText('AI requests'); await expect(page.locator('#usage .fig').nth(1)).toContainText('3'); // spec sheet + 2 chat turns
+    await page.goto('/#settings'); await expect(page.locator('#usage')).toContainText('AI requests'); await expect(page.locator('#usage .fig').nth(1)).toContainText('4'); // spec sheet + 2 chat turns + reading the chat for memories when he left the page
+    expect(reqs.some(r => forced(r.body) === 'remember')).toBe(true);
+    expect(await page.evaluate(() => window.__garage.S.chats.map(c => [c.title, c.summary, c.msgs.length]))).toEqual([['Arnold oil', 'Oil type and capacity for Arnold.', 2]]);
     expect(errors).toEqual([]);
   });
 
@@ -128,6 +131,11 @@ for (const provider of ['claude', 'gemini']) test.describe(provider, () => {
     await page.goto('/#log'); await expect(page.locator('#logList')).toContainText('Diagnosed: Cracked PCV hose');
     await page.goto('/#diagnose'); await expect(page.locator('#wbPast option')).toHaveCount(2);
     expect(reqs.length).toBe(3);
+    // The diagnosis is remembered for later conversations, and later steps were given the car's memory.
+    const notes = await page.evaluate(() => window.__garage.S.notes.map(n => [n.source.kind, n.text]));
+    expect(notes).toEqual([['diag', expect.stringMatching(/^Diagnosed "Rough idle when cold" \(P0171, P0174\) as Cracked PCV hose \(90% confident\) after 2 tests: Smoke or spray test.*→ Fail/)]]);
+    expect(lastUserText(reqs[0].body)).toContain('What the garage remembers about this car');
+    await page.goto('/#memory'); await expect(page.locator('#memList .chip').first()).toHaveText('Diagnosis');
     expect(errors).toEqual([]);
   });
 

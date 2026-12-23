@@ -10,16 +10,23 @@ A garage app for a home mechanic, built as a Christmas present. It keeps every c
 | --- | --- |
 | **Garage** | The six cars (Arnold, Eastwood, Golfball, Frenchy, Zorro, Inglewood), what's due, recent work, spending per car, and a short **AI briefing** each day. |
 | **Manuals** | Upload an owner's manual PDF. Every page is read on the phone so it can be searched. Then the AI reads it and **builds the car's spec sheet** (oil, coolant, transmission fluid, tire pressures, lug torque, bulbs, fuses) and **its maintenance schedule as reminders**, each one linked to its page. "Ask this manual" answers with page links that open the PDF at that page. |
-| **Ask** | The shop assistant. It searches your manuals, reads each car's history, schedule, spec sheet and your tool list, looks at photos, and cites manual pages. |
+| **Ask** | The shop assistant. It searches your manuals, reads each car's history, schedule, spec sheet and your tool list, looks at photos, and cites manual pages. Every conversation is saved and can be continued later, and it **remembers** (below). |
+| **Memory** | What the AI knows about each car, and where each memory came from: conversations, diagnoses, FORScan reviews, or things he typed in. Edit or forget any of it, add one by voice, and search every past conversation, repair and diagnosis at once. |
 | **Diagnose** | Describe a symptom or code. The AI runs one test at a time using tools you own, with the reading you should expect. Record each result as a number, pass/fail, by voice, or with a photo of the meter, and watch the ranked list of likely causes shift. Sessions are saved; the conclusion can be logged and turned into a job. |
 | **Jobs** | The AI plans a job: parts (with part numbers), tools, torque specs, steps and time. **Hands-free mode** reads each step aloud and listens for "next", "back", "repeat", "torque", "parts" or any question. Finishing writes the log entry and updates the matching reminders. |
 | **Live OBD** | Connect a Bluetooth LE or USB ELM327 adapter (or run the built-in **simulator**, with scenarios like a vacuum leak or a stuck thermostat). Live gauges and chart, a co-pilot that calls out problems in plain English (optionally with AI commentary every 90 seconds on Gemini, 30 on Claude), read/explain/clear trouble codes, and record a drive to analyze later. |
 | **Sound** | Record 8 seconds of engine noise. You get a spectrogram, the strongest frequencies, and how each relates to engine orders at the RPM you enter (firing frequency, half-order, crank order, belt/bearing range). The AI interprets it. |
-| **FORScan** | Import a FORScan data-log CSV. Lane chart with drag-to-zoom, cursor readout, calculated channels, **offline automatic checks** (fuel trims, warm-up, idle stability, O2 switching), "plot fuel trims above 2000 rpm" by typing, a full **AI log analysis** (the strongest available model) that zooms to each finding, and **before/after comparison** where the AI judges whether the repair worked. Export PNG or CSV. |
+| **FORScan** | Import a FORScan data-log CSV (Ford PID names like `SHRTFT1`, `LONGFT2`, `VPWR`, `TFT` and misfire counters are understood). Lane chart with drag-to-zoom, cursor readout, calculated channels, **offline automatic checks** (fuel trims, bank 1 vs bank 2, warm-up, idle stability, O2 switching, charging voltage, transmission temperature, misfire counters, knock), a **fuel trim map** by RPM and load that names the pattern (vacuum leak, fuel delivery, MAF), an **X-Y plot**, a table of **this car's saved logs over time**, **"What should I record?"** (the AI picks the PIDs and the drive for a symptom), questions about the log answered in plain English, "plot fuel trims above 2000 rpm" by typing, a full **AI log analysis** (the strongest available model) that zooms to each finding, and **before/after comparison** where the AI judges whether the repair worked. Export PNG or CSV. |
 | **Snap** (red camera button) | A photo of a part, leak, warning light, tire sidewall, receipt, VIN plate or odometer. The AI identifies it and offers to file it: VIN to the profile, tire size, mileage, a spec, or a log entry from a receipt. |
 | **Log** | Say what you did, or snap the receipt, and the AI fills in the entry. Search, CSV export and a printable service history. |
 | **Tools** | Tools on hand and a wishlist (a photo of the toolbox fills it in). The workbench and job planner only use tools you own. |
-| **Settings / About** | AI service and key, usage meter, backup, theme, voice, the gift note. |
+| **Settings / About** | AI service and key, usage meter, backup, theme, voice, the gift note, and the app tour. |
+
+### First open: a tour
+The first time the app opens it walks through every feature on the real screens, spotlighting each control with a short explanation (about two minutes, skippable). Replay it from About or Settings.
+
+### It remembers
+Regular chatbots forget a conversation when it ends. Here, every conversation is saved on the phone. When one goes quiet (or he starts a new chat or leaves the page), the AI reads it and writes down what's worth keeping: symptoms and when, readings, what was ruled out, parts fitted with part numbers and mileage, and plans. A concluded diagnosis and each FORScan review are written down too. Those memories go into the shop assistant, workbench, job planner, forecast, briefing and FORScan analysis, and the assistant can search every past conversation, repair, diagnosis and log review. When it uses a memory it says so, with a "remembered · date" chip. He sees "Remembered for next time" under an answer when it learns something, and the Memory page shows all of it.
 
 ## Put it on your phone
 
@@ -95,7 +102,7 @@ FORScan itself runs on a Windows laptop. Export a log there (Data Log → save a
 - **Structured AI output** uses forced tool calls (the model must fill in a JSON schema), so spec sheets, plans and diagnoses are reliable to parse.
 - **Manual intelligence** sends the AI the ~40 most relevant pages (found by on-device keyword search), not the whole PDF, which keeps each setup to roughly 10-15 cents on Claude and well within Gemini's free limits.
 - **Seed data:** the six cars load on first run. Engines are filled in only where known (Flex 3.5L V6, Montego 3.0L V6). All six years are known; a car added later without one shows "year?" until a VIN photo via Snap fills it in.
-- **Gift note:** shown full-screen the first time the app opens and on the About page. The signature is blank; fill it in under Settings → Gift note.
+- **Gift note:** on the About page (the first open shows the feature tour instead). The signature is blank; fill it in under Settings → Gift note.
 - **Restore replaces** everything rather than merging, so the result is predictable.
 - **pdf.js 3.11.174** is included in the repository (`vendor/`) so manuals work offline.
 

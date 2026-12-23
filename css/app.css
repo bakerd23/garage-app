@@ -82,7 +82,7 @@ nav a.on{border-bottom-color:var(--yel)}
 .checks label{display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink);min-height:36px}
 .checks input{width:20px;min-height:20px}
 /* chat */
-.chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:calc(100dvh - 60px);max-width:900px;margin:0 auto}
+.chat{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:calc(100dvh - 60px);max-width:900px;margin:0 auto}
 .msgs{overflow-y:auto;padding:16px max(4vw,16px)}
 .msg{margin:0 0 16px}
 .msg.u{background:var(--panel);border-radius:6px;padding:10px 14px;margin-left:12%}
@@ -106,6 +106,7 @@ nav a.on{border-bottom-color:var(--yel)}
 /* forscan */
 .fs{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:20px;align-items:start}
 @media(max-width:860px){.fs{grid-template-columns:1fr}}
+#fsXY{width:100%;display:block;background:var(--bg);border-radius:4px}
 #fsCanvas{width:100%;display:block;touch-action:pan-y;color:var(--ink);cursor:crosshair;background:var(--bg)}
 .chans{display:grid;gap:2px;max-height:420px;overflow-y:auto}
 .chans label{display:flex;gap:8px;align-items:center;color:var(--ink);font-weight:500;min-height:34px}
@@ -122,10 +123,6 @@ th{font-weight:600;color:var(--mute)}
 .letter p{font-size:19px;line-height:1.6;white-space:pre-line}
 dialog{border:0;border-radius:8px;padding:20px;width:min(520px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
-#welcome{position:fixed;inset:0;z-index:20;background:var(--red);color:#fff;display:grid;place-items:center;padding:24px;overflow:auto}
-#welcome .in{max-width:640px}
-#welcome p{font-size:20px;line-height:1.6;white-space:pre-line}
-#welcome button{border-color:#fff;color:#151515;background:#fff;margin-top:12px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;z-index:30;max-width:90vw;font-weight:500}
 #toast:empty{display:none}
 @media(prefers-reduced-motion:no-preference){.carcard{transition:border-color .15s}}
@@ -224,3 +221,42 @@ dialog.wide{width:min(720px,96vw)}
 .flag{font-size:12px;font-weight:700;padding:1px 6px;border-radius:3px;background:var(--panel2);color:var(--mute)}
 @media(max-width:600px){h1{font-size:34px}.band{padding-block:20px}.fab span{display:none}.fab{padding:0 16px}}
 @media print{header.top,nav,.fab,#status{display:none!important}}
+
+/* ---------- memory ---------- */
+.memcard{display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center;text-decoration:none;color:var(--ink);background:var(--panel);border-radius:8px;padding:14px 18px;margin-bottom:22px;border-left:6px solid var(--ai)}
+.memcard:hover{background:var(--panel2)}
+.memcard .memicon{font-size:30px;line-height:1}
+.memcard b{font:700 20px var(--cond)}
+.memcard .memgo{white-space:nowrap;font-weight:600}
+@media(max-width:600px){.memcard{grid-template-columns:auto 1fr}.memcard .memgo{grid-column:2}}
+.memstrip{padding:6px max(4vw,16px);font-size:14px;line-height:1.4;background:var(--panel);border-bottom:1px solid var(--line)}
+.memstrip a{font-weight:600;margin-inline-start:6px;white-space:nowrap}
+.memnote{background:var(--panel);border-left:5px solid var(--ai);border-radius:4px;padding:10px 14px;margin:10px 0 14px;font-size:15px}
+.memnote button{margin-top:6px}
+.learned{margin-top:10px;padding:8px 12px;border-radius:6px;background:light-dark(#e7eef8,#1b2633);border-left:4px solid var(--ai);font-size:14px}
+.learned ul{margin:4px 0;padding-left:20px}
+.mcite{background:light-dark(#d6e3f5,#24364d);color:var(--ink);text-decoration:none;padding:0 6px;border-radius:3px;font-weight:600;font-size:13px;white-space:nowrap}
+.memhow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.memhow>div{background:var(--panel);border-radius:6px;padding:12px 14px;display:grid;gap:4px;border-top:4px solid var(--ai)}
+.memhow b{font:700 20px var(--cond)}
+.memcar{margin:18px 0 8px}
+.memitem .chip{font-size:12px}
+.tourcard{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:22px}
+
+/* ---------- tour ---------- */
+#tour{position:fixed;inset:0;z-index:30}
+.tour-hole{position:fixed;border-radius:8px;box-shadow:0 0 0 200vmax rgba(0,0,0,.62);outline:3px solid var(--yel);transition:left .25s,top .25s,width .25s,height .25s;pointer-events:none}
+.tour-card{position:fixed;left:12px;right:12px;background:var(--bg);color:var(--ink);border-radius:10px;padding:16px 18px;box-shadow:0 10px 40px rgba(0,0,0,.4);max-height:calc(100vh - 24px);overflow:auto}
+.tour-card.center{left:50%;top:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(480px,calc(100vw - 24px))}
+.tour-card h3{margin:2px 0 6px}
+.tour-card p{margin:0 0 12px}
+@media(prefers-reduced-motion:reduce){.tour-hole{transition:none}}
+
+/* ---------- FORScan additions ---------- */
+.trimmap{border-collapse:separate;border-spacing:3px;font-variant-numeric:tabular-nums}
+.trimmap th{font-size:13px;font-weight:600;color:var(--mute);white-space:nowrap;padding:2px 6px}
+.trimmap td{text-align:center;padding:6px 8px;border-radius:4px;cursor:pointer;min-width:58px;font-weight:600}
+.trimmap td.mute{cursor:default}
+.pidlist{margin:0;padding-left:18px}.pidlist li{margin-bottom:4px}
+.xyl{display:flex;gap:6px;align-items:center;color:var(--ink)}
+#fsTrend tr.cur td{font-weight:700}

@@ -13,7 +13,7 @@ export const ymm = v => [v.year, v.make, v.model, v.trim].filter(Boolean).join('
 export const okColor = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '#8a8f94';
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const fmtT = s => s >= 60 ? Math.floor(s / 60) + 'm ' + String(Math.round(s % 60)).padStart(2, '0') + 's' : s.toFixed(1) + 's';
+export const fmtT = s => { if (s < 60) return s.toFixed(1) + 's'; const r = Math.round(s); return Math.floor(r / 60) + 'm ' + String(r % 60).padStart(2, '0') + 's'; };
 export const fmtV = v => !isFinite(v) ? '—' : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
 export const r3 = v => isFinite(v) ? +(+v).toPrecision(4) : null;
 export function lb(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; a[m] < x ? lo = m + 1 : hi = m; } return lo; }

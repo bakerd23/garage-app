@@ -6,6 +6,7 @@ import * as ai from './ai.js';
 import { md, plain } from './md.js';
 import { esc, today, uid, fmtDay } from './util.js';
 import { $, toast, veh, thinking, aiErrText, needKey, historyFor, ownedTools, vehLine, specsText, canSpeak, canDictate, speak, stopSpeaking, newRecognizer } from './core.js';
+import * as memory from './memory.js';
 import { searchManuals } from './manuals.js';
 
 let plan = null, idx = 0, rec = null, running = false, answering = false, t0 = 0;
@@ -33,7 +34,7 @@ async function makePlan(e) {
     const hits = await searchManuals(q + ' torque specification', v.id, null, 4);
     const r = await ai.extract({
       system: 'You plan automotive repair jobs for a careful home mechanic (an engineer) with a modest set of tools. Be specific to the vehicle. Give real torque specs; if you are not certain, say "typical, verify" in the spec. Steps must be in order, one action each, written to be read aloud.',
-      content: `Vehicle: ${vehLine(v)}\nJob: ${q}\nTools he owns: ${ownedTools().join(', ') || 'basic hand tools'}\nSpecs on file:\n${specsText(v.id) || 'none'}\nManual excerpts (cite page and manualId for torque specs you take from these):\n${hits.map(h => `[manualId ${h.manualId} page ${h.page}] ${h.text.slice(0, 900)}`).join('\n') || 'none'}\nRecent history: ${JSON.stringify(historyFor(v.id).slice(0, 6))}`,
+      content: `Vehicle: ${vehLine(v)}\nJob: ${q}\nTools he owns: ${ownedTools().join(', ') || 'basic hand tools'}\nSpecs on file:\n${specsText(v.id) || 'none'}\nManual excerpts (cite page and manualId for torque specs you take from these):\n${hits.map(h => `[manualId ${h.manualId} page ${h.page}] ${h.text.slice(0, 900)}`).join('\n') || 'none'}\nRecent history: ${JSON.stringify(historyFor(v.id).slice(0, 6))}\nWhat the garage remembers about this car (quirks, parts already fitted, earlier findings):\n${memory.memoryBrief(v.id, { max: 20, chats: 3 })}`,
       name: 'job_plan', description: 'A complete job plan', schema: SCHEMA, max_tokens: 6000,
     });
     plan = { id: uid(), kind: 'job', vehicleId: v.id, date: today(), request: q, ...r, title: r.title || q, status: 'planned', checks: {} };

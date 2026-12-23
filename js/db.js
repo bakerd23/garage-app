@@ -2,10 +2,10 @@
 // large data (manual page text, PDFs, photos, full logs) is read on demand.
 import { uid, blobToBase64, base64ToBlob } from './util.js';
 
-const NAME = 'garage', VERSION = 1;
-export const STORES = ['vehicles', 'services', 'reminders', 'manuals', 'tools', 'logs', 'sessions', 'specs', 'settings', 'pages', 'blobs', 'logdata', 'meta'];
-export const MIRRORED = ['vehicles', 'services', 'reminders', 'manuals', 'tools', 'logs', 'sessions', 'specs'];
-export const S = { vehicles: [], services: [], reminders: [], manuals: [], tools: [], logs: [], sessions: [], specs: [], settings: {}, ready: false };
+const NAME = 'garage', VERSION = 2;
+export const STORES = ['vehicles', 'services', 'reminders', 'manuals', 'tools', 'logs', 'sessions', 'specs', 'settings', 'pages', 'blobs', 'logdata', 'meta', 'chats', 'notes'];
+export const MIRRORED = ['vehicles', 'services', 'reminders', 'manuals', 'tools', 'logs', 'sessions', 'specs', 'chats', 'notes'];
+export const S = { vehicles: [], services: [], reminders: [], manuals: [], tools: [], logs: [], sessions: [], specs: [], chats: [], notes: [], settings: {}, ready: false };
 
 let dbp = null;
 export function openDb() {

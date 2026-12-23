@@ -23,7 +23,7 @@ Vehicles (nickname: car). Colors are the real paint colors (updated 2026-12-21);
 - Zorro: 2013 Ford Edge, black (#1c1c1c)
 - Inglewood: 2011 Ford Taurus, white (#f2f1ec)
 
-Gift note, shown full-screen on first open and on the About page. It's editable in Settings, and the signature is blank until the giver fills it in:
+Gift note, on the About page (first open shows a guided feature tour instead). It's editable in Settings, and the signature is blank until the giver fills it in:
 
 > **Merry Christmas, Dad**
 >
@@ -49,7 +49,9 @@ AI showcase features, highest priority first:
 5. **Engine sound analyzer.** Record engine audio with the microphone (getUserMedia), show a live spectrogram, and compute dominant frequencies and how they relate to RPM orders (an engineer will love this). Send the frequency summary and his description to the AI for interpretation, such as a belt squeal, lifter tick, exhaust leak or bearing.
 6. **Snap and identify.** A photo of a part, a leak, a warning light, a tire sidewall, a receipt or a VIN plate gets identified, and the AI files it in the right place (a log entry, a spec, the VIN on the profile).
 7. **Garage briefing** on open: a short AI summary across the fleet of what's due, what was flagged recently, and suggestions such as seasonal prep.
-8. **FORScan:** AI analysis that zooms to findings, "plot this" commands, before/after comparison where the AI judges whether the repair worked, and offline auto-detection of anomalies even without AI.
+8. **FORScan:** Ford PID names, a fuel-trim map by RPM and load, X-Y plots, trends across saved logs, AI-planned recordings, questions about a log, AI analysis that zooms to findings, "plot this" commands, before/after comparison where the AI judges whether the repair worked, and offline auto-detection of anomalies even without AI.
+9. **Memory.** He worries that AI forgets earlier conversations about his repairs. Save every conversation, keep durable facts as memories (learned by the AI, or typed in by him), feed them to every AI feature, let the assistant search all past work, and show it: cite memories in answers, show what was learned, and a Memory page to see, edit and search it all.
+10. **A guided tour** on first open that spotlights every feature on the real screens (no gift-note popup).
 
 Other ideas, lower priority:
 1. **Live OBD-II over Web Bluetooth / Web Serial (ELM327)** in Chrome on Android or desktop: connect to a BLE or USB ELM327 adapter, read and clear DTCs, show live PIDs (RPM, ECT, STFT/LTFT, MAF, speed, load, O2) as gauges and a scrolling chart, record a session as a log, and have the AI analyze it. Implement the AT init sequence and standard Mode 01/03/04/07 parsing. Feature-detect and degrade gracefully, and include a simulator mode so it can be demoed without an adapter.

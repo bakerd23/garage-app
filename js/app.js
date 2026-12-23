@@ -15,6 +15,9 @@ import * as workbench from './workbench.js';
 import * as job from './job.js';
 import * as sound from './sound.js';
 import * as snap from './snap.js';
+import * as memory from './memory.js';
+import * as memView from './memory-view.js';
+import { startTour, maybeTour } from './tour.js';
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -73,8 +76,8 @@ async function seed() {
 }
 
 /* ---------- routing ---------- */
-const VIEWS = ['garage', 'car', 'log', 'ask', 'diagnose', 'job', 'live', 'sound', 'forscan', 'manuals', 'tools', 'settings', 'about'];
-const MOD = { ask, manuals, forscan, live, diagnose: workbench, job, sound };
+const VIEWS = ['garage', 'car', 'log', 'ask', 'diagnose', 'job', 'live', 'sound', 'forscan', 'manuals', 'memory', 'tools', 'settings', 'about'];
+const MOD = { ask, manuals, forscan, live, diagnose: workbench, job, sound, memory: memView };
 export const cur = { v: 'garage', arg: null };
 function route() {
   const h = decodeURIComponent(location.hash.slice(1)) || 'garage'; let v = h, arg = null;
@@ -128,7 +131,13 @@ function renderGarage() {
   $('#figs').innerHTML = [[money(spent), `Spent on parts in ${yr}`], [ys.length, `Jobs done in ${yr}`], [money(hrs * rate), `Shop labor saved (est. at $${rate}/hr)`], [S.sessions.filter(x => x.kind === 'diag').length, 'Diagnostic sessions']].map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute">${esc(l)}</div></div>`).join('');
   const per = vs.map(v => ({ v, c: S.services.filter(s => s.vehicleId === v.id).reduce((a, s) => a + (+s.cost || 0), 0) })), max = Math.max(1, ...per.map(p => p.c));
   $('#costBars').innerHTML = per.some(p => p.c) ? per.map(p => `<div class="costbar"><span>${esc(p.v.name)}</span><span><i style="width:${(p.c / max * 100).toFixed(1)}%;background:${okColor(p.v.color)};outline:1px solid var(--line)"></i></span><span>${money(p.c)}</span></div>`).join('') : '<p class="mute small">Appears once jobs with costs are logged.</p>';
+  renderMemCard();
   briefAuto();
+}
+function renderMemCard() {
+  const s = memory.stats(null), parts = memory.statLine(null), last = [...S.notes].sort((a, b) => (b.created || 0) - (a.created || 0))[0];
+  $('#memCardTxt').innerHTML = (parts.length ? 'On file: ' + esc(parts.join(', ')) + '. The AI reads these before it answers.' : 'Every conversation, repair and diagnosis is saved here, and the AI writes down what matters for next time.') + (last ? `<div class="small mute">Latest: ${esc(veh(last.vehicleId)?.name ? veh(last.vehicleId).name + ': ' : '')}${esc(last.text.length > 110 ? last.text.slice(0, 110) + '…' : last.text)}</div>` : '');
+  $('#memCardN').textContent = s.notes + s.chats + s.repairs + s.diag + s.logs;
 }
 function remRow(r, v, showCar) {
   const st = remStatus(r, v), f = st.f, cls = remClass(f);
@@ -160,13 +169,14 @@ async function runBrief() {
     const due = maintenanceFor(v).filter(m => m.status !== 'ok').map(m => `${m.item}: ${m.status}${m.dueMiles ? ' (due ' + m.dueMiles + ' mi)' : ''}${m.dueDate ? ' (due ' + m.dueDate + ')' : ''}`).join('; ');
     const last = historyFor(v.id).slice(0, 3).map(h => `${h.date} ${h.title}`).join('; ');
     const flags = S.sessions.filter(s => s.vehicleId === v.id).slice(-2).map(s => `${s.kind === 'diag' ? 'diagnosis' : 'job'} "${s.title}" ${s.status || ''}`).join('; ');
-    return `- ${v.name} (${ymm(v) || 'model unknown'}, ${v.mileage ? v.mileage + ' mi' : 'mileage unknown'}). Due: ${due || 'nothing flagged'}. Recent work: ${last || 'none logged'}. Sessions: ${flags || 'none'}.`;
+    const mem = memory.notesFor(v.id).filter(n => n.vehicleId === v.id).slice(0, 3).map(n => n.text).join(' | ');
+    return `- ${v.name} (${ymm(v) || 'model unknown'}, ${v.mileage ? v.mileage + ' mi' : 'mileage unknown'}). Due: ${due || 'nothing flagged'}. Recent work: ${last || 'none logged'}. Sessions: ${flags || 'none'}. Remembered: ${mem || 'nothing yet'}.`;
   }).join('\n');
   try {
     let text = '';
     await ai.stream({
       model: ai.modelFor('quick'), max_tokens: 500,
-      system: `You write a short morning briefing for a home mechanic (an engineer) who keeps the family's cars running. Plain, warm, specific. Markdown: one opening sentence, then 3-5 bullets, most important first. Mention cars by nickname in **bold**. Include one seasonal tip for ${month} (he's in the northern US). If records are sparse, suggest one high-value thing to set up (like uploading a manual). No preamble, under 120 words.`,
+      system: `You write a short morning briefing for a home mechanic (an engineer) who keeps the family's cars running. Plain, warm, specific. Markdown: one opening sentence, then 3-5 bullets, most important first. Mention cars by nickname in **bold**. Include one seasonal tip for ${month} (he's in the northern US). If something remembered (an open problem, a planned repair) matters this week, mention it. If records are sparse, suggest one high-value thing to set up (like uploading a manual). No preamble, under 120 words.`,
       messages: [{ role: 'user', content: `Today is ${today()}.\nFleet:\n${fleet}` }],
       onText: t => { text = t; out.innerHTML = md(t); },
     });
@@ -196,6 +206,8 @@ function renderCar() {
   $('#carDocs').innerHTML = (ms.map(m => `<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">Manual${m.pages ? ' · ' + m.pages + ' pages' : ''}</div></div><button class="ghost" data-openman="${esc(m.id)}">Open</button></div>`).join('')
     + ls.map(l => `<div class="item"><div><b>${esc(l.name)}</b><div class="small mute">${l.source === 'obd' ? 'Live OBD recording' : 'FORScan log'} · ${esc(fmtDay(l.date))}</div></div><button class="ghost" data-openlog="${esc(l.id)}">Plot</button></div>`).join('')
     + ss.map(s => `<div class="item"><div><b>${esc(s.title)}</b><div class="small mute">${s.kind === 'diag' ? 'Diagnostic session' : 'Job plan'} · ${esc(fmtDay(s.date))}${s.status ? ' · ' + esc(s.status) : ''}</div></div><button class="ghost" data-opensess="${esc(s.id)}">Open</button></div>`).join('')) || '<p class="mute">No manuals, logs or sessions yet.</p>';
+  const mem = memory.notesFor(v.id).filter(n => n.vehicleId === v.id);
+  $('#carMem').innerHTML = (mem.length ? mem.slice(0, 5).map(n => memView.noteRow(n)).join('') + (mem.length > 5 ? `<a href="#memory" class="small">All ${mem.length} memories</a>` : '') : `<p class="mute small">Nothing yet. What you discuss about ${esc(v.name)} in the shop assistant, diagnoses and log reviews is remembered here.</p>`);
   renderSpecs(v);
   if (carFormFor !== v.id) {
     carFormFor = v.id; for (const k of ['name', 'year', 'make', 'model', 'trim', 'engine', 'cyl', 'vin', 'mileage', 'body', 'tire', 'oil', 'notes']) $('#cf-' + k).value = v[k] ?? '';
@@ -238,7 +250,7 @@ async function forecast() {
   try {
     const r = await ai.extract({
       system: 'You are a seasoned mechanic planning upcoming maintenance for a home mechanic (an engineer with a modest set of tools).',
-      content: `Today is ${today()}.\nVehicle: ${vehLine(v)}\nReminders: ${JSON.stringify(maintenanceFor(v))}\nSpec sheet:\n${specsText(v.id) || 'none'}\nService history, newest first: ${JSON.stringify(historyFor(v.id).slice(0, 30))}\n\nUsing typical intervals, known weak points for this model and age, and the history, list what's coming up (max 7 items). If the year is unknown, say so in "watch" and keep advice general. Don't repeat work done recently.`,
+      content: `Today is ${today()}.\nVehicle: ${vehLine(v)}\nReminders: ${JSON.stringify(maintenanceFor(v))}\nSpec sheet:\n${specsText(v.id) || 'none'}\nService history, newest first: ${JSON.stringify(historyFor(v.id).slice(0, 30))}\nWhat the garage remembers about this car:\n${memory.memoryBrief(v.id, { max: 30, chats: 4 })}\n\nUsing typical intervals, known weak points for this model and age, and the history, list what's coming up (max 7 items). If the year is unknown, say so in "watch" and keep advice general. Don't repeat work done recently.`,
       name: 'forecast', description: 'Upcoming maintenance forecast',
       schema: { type: 'object', properties: { items: { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, when: { type: 'string', description: 'e.g. "~92,000 mi" or "spring 2027"' }, why: { type: 'string' }, priority: { type: 'string', enum: ['now', 'soon', 'later'] } }, required: ['item', 'when', 'why', 'priority'] } }, watch: { type: 'string', description: 'One known failure point for this model/year to keep an eye on' } }, required: ['items'] },
     });
@@ -385,7 +397,8 @@ function applyTheme() { const t = localStorage.getItem('garage-theme'); t ? docu
 function renderAbout() {
   const s = S.settings; $('#lTitle').textContent = s.giftTitle || 'About this garage'; $('#lMsg').textContent = s.giftMessage || ''; $('#lFrom').textContent = s.giftFrom ? '— ' + s.giftFrom : '';
   const k = ai.hasKey();
-  const L = [['Manual intelligence', 'Reads an owner\'s manual PDF and builds the car\'s spec sheet and maintenance schedule, every fact linked to its page.', k],
+  const L = [['Garage memory', 'Saves every conversation and keeps what matters (readings, parts, what was ruled out, plans) as memories it reads before answering. See and edit them on the Memory page.', true],
+    ['Manual intelligence', 'Reads an owner\'s manual PDF and builds the car\'s spec sheet and maintenance schedule, every fact linked to its page.', k],
     ['Shop assistant', 'Searches the manuals and cites the page, reads service history, maintenance status and the tool list, and looks at photos.', k],
     ['Diagnostic workbench', 'Runs one test at a time with your tools; the ranked list of causes shifts as results come in.', k],
     ['Hands-free job mode', 'Plans the job, reads each step aloud and answers spoken questions. Finishing writes the log entry.', k && canSpeak],
@@ -396,15 +409,11 @@ function renderAbout() {
     ['Garage briefing', 'A short daily summary across the fleet.', k]];
   $('#aiList').innerHTML = L.map(([t, d, on]) => `<div class="item"><div><b>${t}</b><div class="small mute">${d}</div></div><span class="chip ${on ? 'ok' : ''}">${on ? 'On' : 'Needs key'}</span></div>`).join('');
 }
-function maybeWelcome() {
-  const s = S.settings; if (!s.giftMessage) return; let seen = false; try { seen = localStorage.getItem('garage-welcomed') === '1'; } catch { }
-  if (seen || /[?&]nowelcome/.test(location.search)) return;
-  $('#wTitle').textContent = s.giftTitle || ''; $('#wMsg').textContent = s.giftMessage; $('#wFrom').textContent = s.giftFrom ? '— ' + s.giftFrom : ''; $('#welcome').hidden = false;
-}
 
 /* ---------- events ---------- */
 function bind() {
   initDlg(); initMics();
+  $('#carMem').addEventListener('click', e => memView.handleClick(e));
   $('#carTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setCarTab(b.dataset.tab); });
   $('#carForm').addEventListener('submit', saveCar);
   $('#cf-vin').addEventListener('input', vinCheck);
@@ -468,7 +477,7 @@ function bind() {
     try { const r = await db.importBackup(text); $('#bkMsg').textContent = r.pack ? db.packMessage(r.pack) : `Restored ${r.vehicles} vehicles, ${r.services} log entries, ${r.manuals} manuals and ${r.blobs} files.`; setFilled = false; render(); } catch (err) { $('#bkMsg').textContent = err.message; }
   });
   $('#setForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', garageName: $('#sf-name').value.trim(), giftTitle: $('#sf-title').value.trim(), giftMessage: $('#sf-msg').value.trim(), giftFrom: $('#sf-from').value.trim(), laborRate: num($('#sf-rate').value) || 120 }); toast('Saved'); });
-  $('#wGo').onclick = () => { $('#welcome').hidden = true; try { localStorage.setItem('garage-welcomed', '1'); } catch { } };
+  $('#tourAbout').onclick = startTour; $('#tourSet').onclick = startTour;
   $('#fab').onclick = () => snap.openSnap();
   $('#installOk').onclick = () => { localStorage.setItem('garage-install-tip', 'done'); $('#installTip').hidden = true; };
   $('#sendMake').onclick = async () => {
@@ -527,13 +536,13 @@ async function start() {
   applyTheme(); if (canSpeak) { speechSynthesis.onvoiceschanged = () => pickVoice(localStorage.getItem('garage-voice') || ''); pickVoice(localStorage.getItem('garage-voice') || ''); }
   hydrate.observe(document.body, { childList: true, subtree: true });
   bind();
-  for (const m of [ask, manuals, forscan, live, workbench, job, sound, snap]) m.init?.();
+  for (const m of [ask, manuals, forscan, live, workbench, job, sound, snap, memView]) m.init?.();
   try { await db.openDb(); await db.load(); await seed(); await applySetup(); }
   catch (e) { status('Could not open storage on this device: ' + (e.message || e) + '. Private browsing can block it.'); console.warn(e); }
   navigator.storage?.persist?.().catch(() => { });
   db.onChange(() => render()); ai.onAiChange(() => { if (cur.v === 'settings') renderSettings(); refreshAi(); });
   addEventListener('hashchange', route);
-  route(); maybeWelcome(); maybeInstallTip();
+  route(); maybeTour(); maybeInstallTip();
   manuals.onAuto(renderAuto);
   if (S.ready && localStorage.getItem('garage-auto-manuals') !== 'off') setTimeout(() => manuals.autoManuals(), 1500);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });

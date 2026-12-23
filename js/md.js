@@ -7,7 +7,8 @@ export function inline(s) {
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>')
-    .replace(/\[\[m:([\w-]+):(\d+)\]\]/g, '<a href="#manuals" class="cite" data-man="$1" data-pg="$2">p.&nbsp;$2</a>');
+    .replace(/\[\[m:([\w-]+):(\d+)\]\]/g, '<a href="#manuals" class="cite" data-man="$1" data-pg="$2">p.&nbsp;$2</a>')
+    .replace(/\[\[n:([\w-]+)\]\]/g, '<a href="#memory" class="mcite" data-note="$1">memory</a>');
 }
 
 export function md(src) {
@@ -38,4 +39,4 @@ export function md(src) {
 }
 
 /** Strip markdown and citations for speech. */
-export const plain = s => String(s || '').replace(/\[\[m:[\w-]+:(\d+)\]\]/g, '(page $1)').replace(/[*#`|]/g, '').replace(/\n{2,}/g, '\n');
+export const plain = s => String(s || '').replace(/\[\[m:[\w-]+:(\d+)\]\]/g, '(page $1)').replace(/\[\[n:[\w-]+\]\]/g, '').replace(/[*#`|]/g, '').replace(/\n{2,}/g, '\n');

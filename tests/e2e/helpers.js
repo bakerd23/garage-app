@@ -15,7 +15,7 @@ export async function boot(page, { key = false, hash = '', provider = 'claude', 
   });
   await page.addInitScript(([k, p, am]) => {
     if (sessionStorage.getItem('booted')) return; sessionStorage.setItem('booted', '1'); // set up once; let later reloads keep what the test changed
-    localStorage.setItem('garage-welcomed', '1');
+    localStorage.setItem('garage-toured', '1');
     if (!am) localStorage.setItem('garage-auto-manuals', 'off'); // the official-manual download is tested on its own, with mocks
     if (k && p === 'claude') { localStorage.setItem('garage-ai-provider', 'claude'); localStorage.setItem('garage-anthropic-key', 'sk-ant-test-key'); }
     if (k && p === 'gemini') { localStorage.setItem('garage-ai-provider', 'gemini'); localStorage.setItem('garage-gemini-key', 'AIzaSyE2E_TEST_KEY_0123456789abcdefghijk'); }

@@ -20,7 +20,7 @@
 <header class="top"><div class="topin">
   <a class="brand" href="#garage"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22l3-7c1-2 2-3 4-3h10c2 0 3 1 4 3l3 7v5h-4v-2H8v2H4z" fill="#fff"/><circle cx="9.5" cy="20.5" r="2" fill="#c8231b"/><circle cx="22.5" cy="20.5" r="2" fill="#c8231b"/></svg><span id="brandName">Dad's Garage</span></a>
   <nav aria-label="Sections">
-    <a href="#garage" data-v="garage">Garage</a><a href="#ask" data-v="ask">Ask</a><a href="#diagnose" data-v="diagnose">Diagnose</a><a href="#job" data-v="job">Jobs</a><a href="#live" data-v="live">Live OBD</a><a href="#sound" data-v="sound">Sound</a><a href="#forscan" data-v="forscan">FORScan</a><a href="#manuals" data-v="manuals">Manuals</a><a href="#log" data-v="log">Log</a><a href="#tools" data-v="tools">Tools</a><a href="#settings" data-v="settings">Settings</a><a href="#about" data-v="about">About</a>
+    <a href="#garage" data-v="garage">Garage</a><a href="#ask" data-v="ask">Ask</a><a href="#memory" data-v="memory">Memory</a><a href="#diagnose" data-v="diagnose">Diagnose</a><a href="#job" data-v="job">Jobs</a><a href="#live" data-v="live">Live OBD</a><a href="#sound" data-v="sound">Sound</a><a href="#forscan" data-v="forscan">FORScan</a><a href="#manuals" data-v="manuals">Manuals</a><a href="#log" data-v="log">Log</a><a href="#tools" data-v="tools">Tools</a><a href="#settings" data-v="settings">Settings</a><a href="#about" data-v="about">About</a>
   </nav>
 </div></header>
 <div id="status"></div>
@@ -47,6 +47,7 @@
     <div class="row" style="justify-content:space-between"><h3>Garage briefing</h3><button class="ghost small" id="briefGo">Refresh</button></div>
     <div id="briefOut" class="small mute"><span class="ainame">Gemini</span> reads every car's schedule, history and recent flags and tells you what matters this week.</div>
   </div>
+  <a class="memcard" id="memCard" href="#memory"><span class="memicon" aria-hidden="true">🧠</span><div><b>Garage memory</b> <span class="chip" id="memCardN"></span><div class="small" id="memCardTxt"></div></div><span class="small memgo">See what it knows ›</span></a>
   <div class="cars" id="cars"></div>
   <div class="cols">
     <div><h2>Due next</h2><div class="list" id="dueList"></div></div>
@@ -80,6 +81,8 @@
           <div id="fcOut" class="small mute"><span class="ainame">Gemini</span> reads this car's age, mileage and history, plus known weak points for the model, and predicts what's coming up.</div>
           <button id="fcGo" style="margin-top:10px">Forecast what's coming</button>
         </div>
+        <h2 style="margin-top:24px">What it remembers</h2>
+        <div class="list" id="carMem"></div>
         <h2 style="margin-top:24px">Manuals, logs and sessions</h2>
         <div class="list" id="carDocs"></div>
       </div>
@@ -160,8 +163,10 @@
   <div class="row" style="padding:10px max(4vw,16px);border-bottom:1px solid var(--line)">
     <h3 style="margin-right:auto">Shop assistant</h3>
     <select id="askV" class="vsel" data-all="1" style="width:auto;max-width:220px" aria-label="Vehicle"></select>
+    <select id="askPast" style="width:auto;max-width:240px" aria-label="Past conversations" hidden></select>
     <button id="askNew" class="ghost">New chat</button>
   </div>
+  <div class="memstrip" id="askMem"></div>
   <div class="msgs" id="msgs" aria-live="polite"></div>
   <form class="compose" id="askForm">
     <div class="nokey" data-nokey hidden>The shop assistant needs an AI key (Gemini's is free). <a href="#settings">Add your API key in Settings</a> to turn it on.</div>
@@ -340,20 +345,53 @@
         <input id="fsExpr" placeholder="Total trim = [STFT B1] + [LTFT B1]">
         <button>Add</button><div class="small mute" id="fsDerMsg"></div>
       </form>
+      <div class="ai" id="fsPlan" data-ai style="margin-top:18px">
+        <div class="lbl">What should I record?</div>
+        <form id="fsPlanF" style="display:grid;gap:6px">
+          <textarea id="fsPlanQ" placeholder="Stumbles accelerating onto the highway, only once it's warm"></textarea>
+          <button class="pri">Make a logging plan</button>
+        </form>
+        <div id="fsPlanOut" class="small" style="margin-top:8px"></div>
+      </div>
     </div>
     <div>
       <div class="row small" style="margin-bottom:6px"><span class="mute" id="fsWin">Drag across the chart to zoom. Double-click to reset.</span><span style="flex:1"></span><button id="fsOut" class="ghost">Zoom out</button><button id="fsReset" class="ghost">Reset</button><button id="fsPng" class="ghost">PNG</button></div>
       <canvas id="fsCanvas" height="0"></canvas>
       <div class="cmp small" style="margin-top:8px"><span class="mute" id="fsCmpName">Compare with another log (before/after a repair):</span><label class="btn" style="color:var(--ink);font-size:15px;min-height:38px">Load "after" CSV<input type="file" id="fsCmpFile" accept=".csv,.txt" hidden></label><button id="fsCmpSample" class="ghost">Sample "after" log</button><button id="fsCmpClear" class="ghost" hidden>Clear comparison</button></div>
       <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Automatic checks</h3><span class="small mute">Runs offline, no AI needed</span></div><div id="fsAuto" style="margin-top:8px"></div></div>
+      <div class="card" style="margin-top:14px" id="fsMapCard"><div class="row" style="justify-content:space-between"><h3>Fuel trim map</h3><div class="row"><select id="fsMapBank" style="width:auto" aria-label="Bank" hidden><option value="1">Bank 1</option><option value="2">Bank 2</option></select><span class="small mute">Short + long term, warm engine only</span></div></div><div id="fsMap" style="margin-top:8px"></div></div>
+      <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>X-Y plot</h3><div class="row small"><label class="xyl">X <select id="fsX" style="width:auto"></select></label><label class="xyl">Y <select id="fsY" style="width:auto"></select></label></div></div><canvas id="fsXY" height="0" style="margin-top:8px"></canvas><div class="small mute" id="fsXYMsg">Each dot is one sample in the part of the log shown above; zoom the chart to narrow it down. Red dots are early in the log, blue dots later.</div></div>
+      <div class="card" style="margin-top:14px" id="fsTrendCard" hidden><div class="row" style="justify-content:space-between"><h3 id="fsTrendHead">This car's logs over time</h3><span class="small mute">Warm-engine averages</span></div><div class="scroll"><table id="fsTrend"></table></div><div class="small mute" id="fsTrendNote"></div></div>
       <div class="ai" style="margin-top:14px" data-ai>
-        <div class="lbl">Tell the AI what to plot, or ask it to read the log</div>
-        <form id="fsAskF" class="row"><input id="fsAsk" placeholder="Show fuel trims and RPM, only above 2000 RPM" style="flex:1 1 240px"><button>Plot it</button><button type="button" class="pri" id="fsAnalyze">Analyze log</button><button type="button" id="fsJudge" hidden>Did the repair work?</button></form>
+        <div class="lbl">Tell the AI what to plot, ask about the log, or have it read the whole thing</div>
+        <form id="fsAskF" class="row"><input id="fsAsk" placeholder="Show fuel trims above 2000 RPM, or: does the idle look OK?" style="flex:1 1 240px"><button>Plot or ask</button><button type="button" class="pri" id="fsAnalyze">Analyze log</button><button type="button" id="fsJudge" hidden>Did the repair work?</button></form>
         <div id="fsAiOut" style="margin-top:10px"></div>
       </div>
       <div class="scroll" style="margin-top:14px"><table id="fsStats" class="stack"></table></div>
       <div class="row" style="margin-top:12px"><select id="fsVeh" class="vsel" style="width:auto" aria-label="Vehicle for this log"></select><button id="fsSave">Save log to vehicle</button><button id="fsCsv" class="ghost">Download CSV</button></div>
     </div>
+  </div>
+</div></section>
+
+<!-- MEMORY -->
+<section id="v-memory" class="band" hidden><div class="wrap">
+  <div class="hero" style="margin-bottom:12px"><div><h1>Garage memory</h1><div class="mute">Everything the AI knows about your cars, kept on this phone. It reads this before every answer, so you never have to explain a car's story twice.</div></div></div>
+  <div class="memhow">
+    <div><b>1. You talk</b><span class="small">Every conversation in the shop assistant is saved.</span></div>
+    <div><b>2. It takes notes</b><span class="small">Afterwards it writes down what matters: readings, parts, what was ruled out, what you planned. Diagnoses and FORScan reviews are noted too.</span></div>
+    <div><b>3. It reads them first</b><span class="small">Before answering, it reads these memories and can search every past conversation and repair.</span></div>
+  </div>
+  <div class="figs" id="memFigs" style="margin-top:18px"></div>
+  <form id="memAdd" class="card" style="display:grid;gap:8px;margin-top:22px">
+    <label for="memText"><b>Tell it something to remember</b></label>
+    <textarea id="memText" placeholder="Frenchy has a 2-inch lift and 33-inch tires from the previous owner."></textarea>
+    <div class="row"><select id="memV" class="vsel" data-all="1" style="width:auto" aria-label="Which car"></select><button class="pri">Remember this</button><button class="mic" data-for="memText" type="button">Speak</button></div>
+  </form>
+  <div class="row" style="margin-top:22px"><input id="memQ" type="search" placeholder="Search everything it remembers: a part, a code, a noise…" style="flex:2 1 240px"><select id="memFilter" class="vsel" data-all="1" style="flex:1 1 150px;width:auto" aria-label="Filter by car"></select></div>
+  <div id="memHits" style="margin-top:12px"></div>
+  <div class="cols">
+    <div><h2>Memories</h2><div id="memList"></div></div>
+    <div><h2>Conversations</h2><div class="list" id="memChats"></div></div>
   </div>
 </div></section>
 
@@ -415,6 +453,7 @@
   </div>
   <div class="card" style="display:grid;gap:10px;margin-top:16px">
     <h2 style="margin:0">Look and voice</h2>
+    <div class="row"><button id="tourSet">Replay the app tour</button></div>
     <label>Theme<select id="themeSel"><option value="">Match the phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     <label>Read-aloud voice<select id="voiceSel"></select></label>
     <div class="small mute" id="voiceInfo"></div>
@@ -434,6 +473,7 @@
 
 <!-- ABOUT -->
 <section id="v-about" class="band" hidden><div class="wrap">
+  <div class="card tourcard"><div><h2 style="margin:0">Tour the app</h2><p class="small mute" style="margin:4px 0 0">A two-minute walkthrough of every feature, on the real screens.</p></div><button class="pri" id="tourAbout">Take the tour</button></div>
   <div class="letter" id="letter"><h1 id="lTitle">Merry Christmas</h1><p id="lMsg"></p><p id="lFrom" style="font-weight:600"></p></div>
   <div class="cols">
     <div>
@@ -464,7 +504,6 @@
   <div id="snapOut"></div>
 </dialog>
 
-<div id="welcome" hidden><div class="in"><h1 id="wTitle"></h1><p id="wMsg"></p><p id="wFrom" style="font-weight:600"></p><button id="wGo">Open the garage</button></div></div>
 <div id="toast" role="status"></div>
 <script type="module" src="js/app.js"></script>
 </body>
