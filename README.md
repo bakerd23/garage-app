@@ -52,6 +52,12 @@ If he ends up using it a lot and the free allowance gets in the way, switch **Se
 
 Each service keeps its own key, so switching back and forth doesn't lose either. Settings shows a running cost estimate for Claude (the Anthropic Console has the real bill). Rough costs: a shop-assistant answer is about 3-8 cents; building a spec sheet from a manual about 10-15 cents; a deep log analysis 10-20 cents; the daily briefing a fraction of a cent. Typical use is a few dollars a month. Models on Claude: Sonnet 5.5 by default, Opus 5.5 for deep analysis, Haiku 5.5 for quick jobs.
 
+## Setting up Dad's phone without touching it
+
+In **Settings → Send the app to Dad** on your own computer, make one link and text it to him. Tapping it opens the garage with the AI key already saved and your name on the gift note. Then the official owner's manuals download by themselves and get read on his phone (a progress card on the Garage page; he can use the app meanwhile). The link's contents stay after the `#`, which browsers never send to GitHub, and the app clears it from the address bar once read.
+
+The manuals are the automakers' free PDFs. Mopar lets web apps download directly; Ford doesn't, so a copy of each sits in private storage on the giver's Cloudflare account (`relay/worker.js`, Workers KV, free). The relay hands a file out only with the secret code carried in the setup link; nothing about it is public. To set it up: `cd relay`, `npx wrangler login`, create the KV namespace and put its id in `wrangler.toml`, `node upload.mjs <pdf folder>`, `npx wrangler secret put CODE`, `npx wrangler deploy`, then put the worker's address in `RELAY` in `js/catalog.js`.
+
 ## Manuals pack
 
 Manuals can be loaded ahead of time as one **pack file**: the PDFs plus the text of every page, already read and indexed, each tagged with its car. On the phone, open **Manuals → Choose pack file** (or **Settings → Restore from file**) and pick it. A pack only adds manuals: it matches each to its car by name, never replaces anything, and loading it twice adds nothing.

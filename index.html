@@ -33,6 +33,16 @@
     <div><h1 id="garageTitle">The fleet</h1><div class="mute" id="garageSub">Loading vehicles…</div></div>
     <div class="row"><button class="pri" id="gSnap">Snap a photo</button><a class="btn" href="#diagnose">Diagnose a problem</a></div>
   </div>
+  <div class="card" id="autoMan" hidden role="status" style="display:grid;gap:8px;margin-bottom:16px">
+    <b id="autoHead"></b>
+    <div class="prog" id="autoProg"><i id="autoBar"></i></div>
+    <div class="small mute" id="autoNow"></div>
+  </div>
+  <div class="card" id="installTip" hidden style="display:grid;gap:6px;margin-bottom:16px">
+    <b>Give the garage its own icon</b>
+    <p class="small" style="margin:0">Tap the <b>Share</b> button at the bottom of Safari, then <b>Add to Home Screen</b>. The garage then opens like any other app, and the phone keeps its records safe.</p>
+    <button class="ghost small" id="installOk" style="justify-self:start">Got it</button>
+  </div>
   <div class="brief" id="brief" data-ai>
     <div class="row" style="justify-content:space-between"><h3>Garage briefing</h3><button class="ghost small" id="briefGo">Refresh</button></div>
     <div id="briefOut" class="small mute"><span class="ainame">Gemini</span> reads every car's schedule, history and recent flags and tells you what matters this week.</div>
@@ -383,6 +393,18 @@
     <h3 style="margin-top:8px" id="usageHead">Usage</h3>
     <div class="usage" id="usage"></div>
     <div class="row"><button class="ghost" id="usageReset">Reset counter</button></div>
+  </div>
+  <div class="card" style="display:grid;gap:10px;margin-top:16px" id="sendCard">
+    <h2 style="margin:0">Send the app to Dad</h2>
+    <p class="small" style="margin:0">Makes one link to text to his phone. Tapping it opens the garage with the AI already turned on and your name on the gift note, and the owner's manuals download by themselves. Nothing needs doing on his phone beforehand.</p>
+    <label>Sign the note as<input id="sendFrom" placeholder="Your name"></label>
+    <label class="small" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="sendKey" checked style="width:20px;min-height:20px"> <span id="sendKeyLabel">Include the AI key saved in this browser</span></label>
+    <div class="row"><button class="pri" id="sendMake">Make the link</button></div>
+    <div id="sendOut" hidden style="display:grid;gap:8px">
+      <div class="keybox"><input id="sendLink" readonly aria-label="Setup link"><button id="sendCopy">Copy</button></div>
+      <p class="small mute" style="margin:0">Text it, so it opens in his phone's own browser (links opened inside some email apps keep the garage there instead). Anyone with this link can use the AI key in it, so send it only to him.</p>
+    </div>
+    <div class="small" id="sendMsg"></div>
   </div>
   <div class="card" style="display:grid;gap:10px;margin-top:16px">
     <h2 style="margin:0">Backup</h2>

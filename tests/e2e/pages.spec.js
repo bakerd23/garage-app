@@ -25,6 +25,7 @@ for (const scheme of ['light', 'dark']) {
 test('seed data, gift note on first open, and no-key prompts', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
+  await page.addInitScript(() => localStorage.setItem('garage-auto-manuals', 'off'));
   await page.goto('/');
   await expect(page.locator('#welcome')).toBeVisible();
   await expect(page.locator('#wTitle')).toHaveText('Merry Christmas, Dad');

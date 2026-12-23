@@ -1,7 +1,7 @@
 // Shared e2e helpers: app boot, Claude API mock (SSE), a tiny PDF generator and console-error capture.
 import { expect } from '@playwright/test';
 
-export async function boot(page, { key = false, hash = '', provider = 'claude' } = {}) {
+export async function boot(page, { key = false, hash = '', provider = 'claude', autoManuals = false } = {}) {
   const errors = [];
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(e.message));
@@ -13,12 +13,13 @@ export async function boot(page, { key = false, hash = '', provider = 'claude' }
     if (/\/v1beta\/models(\?.*)?$/.test(u)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: GEMINI_TEST_MODELS.map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }) });
     errors.push('Unmocked AI request: ' + u); return route.abort();
   });
-  await page.addInitScript(([k, p]) => {
+  await page.addInitScript(([k, p, am]) => {
     if (sessionStorage.getItem('booted')) return; sessionStorage.setItem('booted', '1'); // set up once; let later reloads keep what the test changed
     localStorage.setItem('garage-welcomed', '1');
+    if (!am) localStorage.setItem('garage-auto-manuals', 'off'); // the official-manual download is tested on its own, with mocks
     if (k && p === 'claude') { localStorage.setItem('garage-ai-provider', 'claude'); localStorage.setItem('garage-anthropic-key', 'sk-ant-test-key'); }
     if (k && p === 'gemini') { localStorage.setItem('garage-ai-provider', 'gemini'); localStorage.setItem('garage-gemini-key', 'AIzaSyE2E_TEST_KEY_0123456789abcdefghijk'); }
-  }, [key, provider]);
+  }, [key, provider, autoManuals]);
   await page.goto('/#' + (hash || (key ? 'settings' : 'garage')));
   await page.waitForFunction(() => window.__garage?.ready && window.__garage.S.ready);
   return errors;

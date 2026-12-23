@@ -5,6 +5,7 @@ import { S } from './db.js';
 import * as ai from './ai.js';
 import { md } from './md.js';
 import { esc, uid, today } from './util.js';
+import { OFFICIAL, fetchUrl, carFor } from './catalog.js';
 import { $, toast, veh, vehicles, thinking, aiErrText, needKey, vehLine } from './core.js';
 
 let pdfP = null;
@@ -50,25 +51,67 @@ async function upload(e) {
   const set = (p, t) => { bar.style.width = (p * 100).toFixed(1) + '%'; msg.textContent = t; };
   try {
     set(.02, 'Saving ' + (f.size / 1048576).toFixed(1) + ' MB on this device…');
-    const blobId = await db.putBlob(new Blob([f], { type: 'application/pdf' }), f.name), id = uid();
-    await db.put('manuals', { id, vehicleId: vid, title, blobId, size: f.size, created: Date.now(), pages: 0, indexed: false });
-    set(.05, 'Opening the PDF…');
-    const L = await loadPdf(); const pdf = await L.getDocument({ data: new Uint8Array(await f.arrayBuffer()) }).promise;
+    const { id, pages: n, empty } = await addManual(new Blob([f], { type: 'application/pdf' }), { vehicleId: vid, title, fileName: f.name }, (p, t) => set(.05 + .9 * p, t));
+    set(1, `Done: ${n} pages are searchable.${empty > n / 2 ? ' Most pages have no text layer (a scanned manual), so search will be limited.' : ''}`);
+    e.target.reset();
+    if ($('#mf-auto').checked && ai.hasKey()) { openManual(id, 1); buildSpecs(id, $('#maOut')); }
+  } catch (err) { msg.textContent = err?.message || 'Upload failed'; console.warn(err); }
+  btn.disabled = false;
+}
+
+/** Saves a PDF as a manual for a car and reads every page into the search index, on this device. */
+export async function addManual(blob, { vehicleId, title, fileName = '', src = '' }, progress = () => { }) {
+  const blobId = await db.putBlob(blob, fileName || title + '.pdf'), id = uid();
+  await db.put('manuals', { id, vehicleId, title, blobId, size: blob.size, created: Date.now(), pages: 0, indexed: false, ...(src ? { src } : {}) });
+  progress(0, 'Opening the PDF…');
+  const L = await loadPdf(); const pdf = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+  try {
     const n = pdf.numPages, texts = [];
     for (let p = 1; p <= n; p++) {
       const pg = await pdf.getPage(p), tc = await pg.getTextContent(); let s = '';
       for (const it of tc.items) { s += it.str; s += it.hasEOL ? '\n' : ' '; }
       texts.push(s.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 8000)); pg.cleanup();
-      if (p % 5 === 0 || p === n) set(.05 + .9 * p / n, `Reading page ${p} of ${n}…`);
+      if (p % 5 === 0 || p === n) progress(p / n, `Reading page ${p} of ${n}…`);
     }
     await db.putPages(id, texts); pageCache.delete(id);
     await db.update('manuals', id, { pages: n, indexed: true });
-    const empty = texts.filter(t => t.length < 20).length;
-    set(1, `Done: ${n} pages are searchable.${empty > n / 2 ? ' Most pages have no text layer (a scanned manual), so search will be limited.' : ''}`);
-    e.target.reset(); pdf.destroy();
-    if ($('#mf-auto').checked && ai.hasKey()) { openManual(id, 1); buildSpecs(id, $('#maOut')); }
-  } catch (err) { msg.textContent = err?.message || 'Upload failed'; console.warn(err); }
-  btn.disabled = false;
+    return { id, pages: n, empty: texts.filter(t => t.length < 20).length };
+  } catch (err) { await db.del('manuals', id).catch(() => { }); await db.delBlob(blobId).catch(() => { }); throw err; }
+  finally { pdf.destroy(); }
+}
+
+/* ---------- official manuals, fetched on the phone the first time the app opens ---------- */
+export const AUTO = { running: false, done: 0, total: 0, now: '', failed: [], finished: false };
+const autoListeners = new Set();
+export const onAuto = f => autoListeners.add(f);
+const autoTell = () => autoListeners.forEach(f => f(AUTO));
+
+/** The official manuals this garage still needs: its car exists, it was never fetched, and no manual with that title is on the car. */
+export function missingOfficial() {
+  const got = new Set(S.settings.autoManuals || []);
+  return OFFICIAL.map(e => ({ e, v: carFor(e, S.vehicles) })).filter(({ e, v }) => v && !got.has(e.url)
+    && !S.manuals.some(m => m.src === e.url || (m.vehicleId === v.id && m.title.toLowerCase() === e.title.toLowerCase())));
+}
+
+/** Downloads and reads each missing official manual, one at a time. Failures are tried again next time the app opens. */
+export async function autoManuals({ fetcher = fetch } = {}) {
+  if (AUTO.running) return AUTO;
+  const todo = missingOfficial(); if (!todo.length) return AUTO;
+  Object.assign(AUTO, { running: true, done: 0, total: todo.length, now: '', failed: [], finished: false }); autoTell();
+  for (const { e, v } of todo) {
+    AUTO.now = `Downloading ${e.title} (${e.mb} MB)…`; autoTell();
+    try {
+      const r = await fetcher(fetchUrl(e));
+      if (!r.ok) throw Error('the server answered ' + r.status);
+      const blob = new Blob([await r.arrayBuffer()], { type: 'application/pdf' });
+      await addManual(blob, { vehicleId: v.id, title: e.title, fileName: e.url.split('/').pop(), src: e.url }, (p, t) => { AUTO.now = `${e.title}: ${t}`; autoTell(); });
+      await db.put('settings', { ...S.settings, id: 'main', autoManuals: [...new Set([...(S.settings.autoManuals || []), e.url])] });
+      AUTO.done++;
+    } catch (err) { console.warn('manual', e.title, err); AUTO.failed.push(e.title); }
+    autoTell();
+  }
+  Object.assign(AUTO, { running: false, now: '', finished: true }); autoTell();
+  return AUTO;
 }
 
 /* ---------- manual intelligence ---------- */

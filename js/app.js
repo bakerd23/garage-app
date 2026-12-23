@@ -8,6 +8,7 @@ import { decodeVin } from './vin.js';
 import { $, $$, toast, status, veh, vehicles, garageName, thinking, aiErrText, needKey, historyFor, maintenanceFor, openDlg, initDlg, fld, carPic, fillVSel, initMics, canSpeak, canDictate, pickVoice, vehLine, specsText } from './core.js';
 import * as ask from './ask.js';
 import * as manuals from './manuals.js';
+import { relayCode } from './catalog.js';
 import * as forscan from './forscan-view.js';
 import * as live from './live.js';
 import * as workbench from './workbench.js';
@@ -348,7 +349,7 @@ async function toolPhoto(e) {
 let setFilled = false;
 async function renderSettings() {
   await renderAiSettings();
-  if (!setFilled && S.ready) { setFilled = true; const s = S.settings; $('#sf-name').value = s.garageName || ''; $('#sf-title').value = s.giftTitle || ''; $('#sf-msg').value = s.giftMessage || ''; $('#sf-from').value = s.giftFrom || ''; $('#sf-rate').value = s.laborRate || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; }
+  if (!setFilled && S.ready) { setFilled = true; const s = S.settings; $('#sf-name').value = s.garageName || ''; $('#sf-title').value = s.giftTitle || ''; $('#sf-msg').value = s.giftMessage || ''; $('#sf-from').value = s.giftFrom || ''; $('#sf-rate').value = s.laborRate || ''; $('#sendFrom').value = s.giftFrom || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; }
   const vs = $('#voiceSel');
   if (canSpeak && vs.options.length <= 1) { const voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); vs.innerHTML = '<option value="">Default voice</option>' + voices.map(v => `<option>${esc(v.name)}</option>`).join(''); vs.value = localStorage.getItem('garage-voice') || ''; }
   $('#voiceInfo').textContent = [canSpeak ? 'Read-aloud works in this browser.' : 'Read-aloud is not supported in this browser.', canDictate ? 'Dictation works in this browser.' : 'Voice dictation is not supported in this browser (Chrome, Edge and Safari support it).'].join(' ');
@@ -359,6 +360,7 @@ async function renderAiSettings() {
   if (aiSetBusy) return; aiSetBusy = true;
   try {
     const p = ai.provider(), P = ai.PROVIDERS[p], k = ai.getKey(), sel = $('#modelSel');
+    $('#sendKey').disabled = !k; $('#sendKeyLabel').textContent = k ? 'Include the ' + P.label.split(' (')[0] + ' key saved in this browser (ends in ' + k.slice(-4) + ')' : 'No AI key is saved in this browser yet. Add one above to include it.';
     $('#provSel').value = p; $('#provHelpGemini').hidden = p !== 'gemini'; $('#provHelpClaude').hidden = p !== 'claude';
     $('#keyIn').placeholder = k ? 'Key saved: …' + k.slice(-4) : P.keyHint; $('#keyIn').setAttribute('aria-label', P.company + ' API key');
     const u = ai.usage(), fig = ([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute small">${esc(l)}</div></div>`;
@@ -468,6 +470,15 @@ function bind() {
   $('#setForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', garageName: $('#sf-name').value.trim(), giftTitle: $('#sf-title').value.trim(), giftMessage: $('#sf-msg').value.trim(), giftFrom: $('#sf-from').value.trim(), laborRate: num($('#sf-rate').value) || 120 }); toast('Saved'); });
   $('#wGo').onclick = () => { $('#welcome').hidden = true; try { localStorage.setItem('garage-welcomed', '1'); } catch { } };
   $('#fab').onclick = () => snap.openSnap();
+  $('#installOk').onclick = () => { localStorage.setItem('garage-install-tip', 'done'); $('#installTip').hidden = true; };
+  $('#sendMake').onclick = async () => {
+    const from = $('#sendFrom').value.trim(), withKey = $('#sendKey').checked && ai.hasKey();
+    if (from && from !== S.settings.giftFrom) await db.put('settings', { ...S.settings, id: 'main', giftFrom: from });
+    $('#sendLink').value = setupLink({ key: withKey ? ai.getKey() : '', provider: ai.provider(), from, code: relayCode() });
+    $('#sendOut').hidden = false;
+    $('#sendMsg').textContent = (relayCode() ? '' : 'This browser has no manuals code yet, so the Ford manuals won\'t download on his phone. ') + (withKey ? `The link turns on ${ai.name()} with this browser's key${from ? ' and signs the note as ' + from : ''}.` : `The link has no AI key${from ? '; it signs the note as ' + from : ''}. He would need to add a key in Settings himself.`);
+  };
+  $('#sendCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#sendLink').value); toast('Link copied'); } catch { $('#sendLink').select(); toast('Press Ctrl+C to copy'); } };
 }
 
 /** Add one spec item to a vehicle's spec sheet (used by snap and the dialog). */
@@ -477,17 +488,54 @@ export async function addSpec(vid, group, item) {
   await db.put('specs', sp);
 }
 
+/* ---------- setup link: #setup=<base64url JSON {v, p: provider, k: key, f: signature, r: manuals code}> ---------- */
+const b64u = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
+export function setupLink({ key, provider, from, code }) {
+  const d = { v: 1 }; if (key) { d.p = provider; d.k = key; } if (from) d.f = from; if (code) d.r = code;
+  return location.origin + location.pathname.replace(/index\.html$/, '') + '#setup=' + b64u(JSON.stringify(d));
+}
+/** Reads a setup link once, applies it, and takes it out of the address bar so the key isn't left in view. */
+async function applySetup() {
+  const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)/); if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search + '#garage');
+  let d; try { d = JSON.parse(unb64u(m[1])); } catch { return toast('That setup link looks damaged. Ask for a new one.'); }
+  if (d.k && ai.PROVIDERS[d.p]) { ai.setProvider(d.p); ai.setKey(d.k, d.p); }
+  if (d.r) localStorage.setItem('garage-relay-code', String(d.r));
+  if (d.f && S.ready) await db.put('settings', { ...S.settings, id: 'main', giftFrom: String(d.f).slice(0, 80) });
+}
+
+function renderAuto(a) {
+  const box = $('#autoMan'); if (!box) return;
+  if (!a.total) { box.hidden = true; return; }
+  box.hidden = false;
+  const ok = a.done, n = a.total;
+  if (a.running) { $('#autoHead').textContent = `Getting the owner's manuals ready (${ok} of ${n} done)`; $('#autoNow').textContent = a.now + ' You can use the app meanwhile.'; $('#autoProg').hidden = false; }
+  else if (!a.failed.length) { $('#autoHead').textContent = `All the owner's manuals are ready to search.`; $('#autoNow').innerHTML = 'Open them under <a href="#manuals">Manuals</a>, or just ask a question.'; $('#autoProg').hidden = true; }
+  else { $('#autoHead').textContent = `${ok} of ${n} owner's manuals are ready.`; $('#autoNow').textContent = `Couldn't download ${a.failed.join(', ')} just now. The app will try again the next time it opens.`; $('#autoProg').hidden = true; }
+  const part = (a.now.match(/page (\d+) of (\d+)/) || []).slice(1).map(Number);
+  $('#autoBar').style.width = (100 * (ok + (part.length ? part[0] / part[1] : 0)) / n).toFixed(1) + '%';
+}
+
+function maybeInstallTip() {
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  $('#installTip').hidden = !(ios && !standalone && localStorage.getItem('garage-install-tip') !== 'done');
+}
+
 async function start() {
   applyTheme(); if (canSpeak) { speechSynthesis.onvoiceschanged = () => pickVoice(localStorage.getItem('garage-voice') || ''); pickVoice(localStorage.getItem('garage-voice') || ''); }
   hydrate.observe(document.body, { childList: true, subtree: true });
   bind();
   for (const m of [ask, manuals, forscan, live, workbench, job, sound, snap]) m.init?.();
-  try { await db.openDb(); await db.load(); await seed(); }
+  try { await db.openDb(); await db.load(); await seed(); await applySetup(); }
   catch (e) { status('Could not open storage on this device: ' + (e.message || e) + '. Private browsing can block it.'); console.warn(e); }
   navigator.storage?.persist?.().catch(() => { });
   db.onChange(() => render()); ai.onAiChange(() => { if (cur.v === 'settings') renderSettings(); refreshAi(); });
   addEventListener('hashchange', route);
-  route(); maybeWelcome();
+  route(); maybeWelcome(); maybeInstallTip();
+  manuals.onAuto(renderAuto);
+  if (S.ready && localStorage.getItem('garage-auto-manuals') !== 'off') setTimeout(() => manuals.autoManuals(), 1500);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
   window.__garage = { db, S, ai, ready: true };
 }
