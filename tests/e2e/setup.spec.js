@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { boot, makePdf, GEMINI_TEST_KEY } from './helpers.js';
 
-const OFFICIAL_COUNT = 7;
+const OFFICIAL_COUNT = 6;
 const CODE = 'family-code';
 
 /** Stands in for the private relay (needs the code), Mopar (open to web apps) and Ford (refuses web apps); counts requests. */
@@ -82,7 +82,6 @@ test('official manuals come from the private relay on first open, once, and a fa
   await expect(page.locator('#autoNow')).toContainText("Couldn't download 2011 Ford Taurus Owner's Manual just now");
   expect(await carsOf(page)).toEqual([
     ['Arnold', "2018 Ford Flex Owner's Manual", true, 2],
-    ['Eastwood', '2008 Ford Escape Maintenance Guide', true, 2],
     ['Eastwood', "2008 Ford Escape Owner's Manual", true, 2],
     ['Frenchy', "2015 Jeep Wrangler Owner's Manual", true, 2],
     ['Golfball', "2005 Mercury Montego Owner's Manual", true, 2],
@@ -100,7 +99,7 @@ test('official manuals come from the private relay on first open, once, and a fa
   const hits2 = hits.length;
 
   // He deletes one: it stays deleted, and nothing downloads on later opens.
-  await page.evaluate(async () => { const { db, S } = window.__garage; await db.del('manuals', S.manuals.find(m => /Escape Maintenance/.test(m.title)).id); });
+  await page.evaluate(async () => { const { db, S } = window.__garage; await db.del('manuals', S.manuals.find(m => /Montego/.test(m.title)).id); });
   await page.reload(); await page.waitForTimeout(2500);
   expect(hits.length).toBe(hits2);
   await expect(page.locator('#autoMan')).toBeHidden();

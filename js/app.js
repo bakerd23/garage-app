@@ -19,6 +19,7 @@ import * as memory from './memory.js';
 import * as memView from './memory-view.js';
 import { startTour, maybeTour } from './tour.js';
 import * as guide from './guide.js';
+import { scheduleFor } from './schedules.js';
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -51,7 +52,7 @@ const SEED_FIXES = [
   { rev: 3, name: 'Englewood', was: { year: '' }, set: { year: 2011 } },
   { rev: 3, name: 'Englewood', was: { name: 'Englewood' }, set: { name: 'Inglewood' } },
 ];
-const SEED_REV = 4;
+const SEED_REV = 5;
 
 async function fixSeed() {
   if (!S.settings.seeded || (S.settings.seedRev || 1) >= SEED_REV) return;
@@ -66,14 +67,37 @@ async function fixSeed() {
   const st = { ...S.settings, id: 'main', seedRev: SEED_REV };
   // The gift note names the cars: correct the Taurus's spelling if the note still has the original wording.
   if (from < 4 && st.garageName === "Dad's Garage") st.garageName = "Rob's Garage";
+  if (from < 5) { await dropOldGuide(); await applySchedules(); }
   if (from < 3 && st.giftMessage) st.giftMessage = st.giftMessage.replace('Zorro and Englewood each', 'Zorro and Inglewood each');
   await db.put('settings', st);
+}
+
+/** Built-in factory schedules (js/schedules.js): reminders citing the booklet's pages, plus its owner checks and
+ * special-conditions intervals as memories. Adds only what isn't there, so his own edits stay. */
+async function applySchedules() {
+  for (const v of S.vehicles) {
+    const sc = scheduleFor(v); if (!sc) continue;
+    for (const it of sc.items) {
+      const ex = S.reminders.find(r => r.vehicleId === v.id && r.title.toLowerCase() === it.item.toLowerCase());
+      if (!ex) await db.put('reminders', { id: uid(), vehicleId: v.id, title: it.item, everyMiles: it.everyMiles, everyMonths: it.everyMonths, lastDate: null, lastMiles: null, note: it.note || '', source: { book: sc.book, page: it.page } });
+    }
+    // Saved whole (ordinary memories are capped at 600 characters) and matched by ref, so an edit by him isn't re-added.
+    for (const [i, text] of (sc.notes || []).entries()) { const ref = sc.car.name + ':' + i; if (!S.notes.some(n => n.source?.kind === 'ford' && n.source.ref === ref)) await db.put('notes', { id: uid(), vehicleId: v.id, text, source: { kind: 'ford', ref }, date: today(), created: Date.now() }); }
+  }
+}
+/** The separate 2008 maintenance booklet was downloaded as a manual before its schedule was built in: take it out. */
+async function dropOldGuide() {
+  for (const m of S.manuals.filter(m => /08frdmg3e\.pdf$/.test(m.src || '') || /Maintenance Guide$/.test(m.title || ''))) {
+    await db.delPages(m.id); await db.delBlob(m.blobId); await db.del('manuals', m.id);
+    for (const r of S.reminders.filter(r => r.source?.manualId === m.id)) await db.put('reminders', { ...r, source: null });
+  }
 }
 
 async function seed() {
   if (S.vehicles.length || S.settings.seeded) return fixSeed();
   let i = 0; for (const v of SEED) await db.put('vehicles', { ...v, id: uid(), order: i++ });
   for (const name of SEED_TOOLS) await db.put('tools', { id: uid(), name, kind: 'own' });
+  await applySchedules();
   await db.put('settings', { id: 'main', seeded: true, garageName: "Rob's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120, seedRev: SEED_REV });
 }
 
@@ -146,7 +170,7 @@ function renderMemCard() {
 function remRow(r, v, showCar) {
   const st = remStatus(r, v), f = st.f, cls = remClass(f);
   const when = [st.dueMi ? mi(st.dueMi) : '', st.dueDate ? st.dueDate.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : ''].filter(Boolean).join(' or ');
-  const src = r.source?.page ? ` <a href="#manuals" class="cite" data-man="${esc(r.source.manualId)}" data-pg="${esc(r.source.page)}">p.&nbsp;${esc(r.source.page)}</a>` : '';
+  const src = r.source?.book ? ` <span class="small mute" title="${esc(r.source.book)}">Ford schedule p.&nbsp;${esc(r.source.page)}</span>` : r.source?.page ? ` <a href="#manuals" class="cite" data-man="${esc(r.source.manualId)}" data-pg="${esc(r.source.page)}">p.&nbsp;${esc(r.source.page)}</a>` : '';
   return `<div class="item"><div><b>${esc(r.title)}</b>${src}${showCar ? ` · <a href="#car-${esc(v?.id)}">${esc(v?.name || '')}</a>` : ''}<div class="small mute">${when ? 'Due ' + esc(when) : 'Every ' + esc([r.everyMiles ? (+r.everyMiles).toLocaleString() + ' mi' : '', r.everyMonths ? r.everyMonths + ' months' : ''].filter(Boolean).join(' / '))}${r.lastDate ? ' · last ' + esc(fmtDay(r.lastDate)) : ''}</div></div>
   <div class="row" style="gap:4px"><span class="chip ${cls}">${remLabel(f)}</span>${showCar ? '' : `<button class="ghost" data-remedit="${esc(r.id)}">Edit</button>`}</div>
   <div class="bar"><i class="${cls}" style="width:${Math.min(100, Math.max(2, (f ?? 0) * 100))}%"></i></div></div>`;

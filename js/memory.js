@@ -7,7 +7,7 @@ import * as ai from './ai.js';
 import { esc, today, uid, fmtDay } from './util.js';
 import { veh, vehicles, vehLine } from './core.js';
 
-export const SRC = { chat: 'Conversation', diag: 'Diagnosis', job: 'Job', forscan: 'FORScan log', you: 'You told it', log: 'Repair log' };
+export const SRC = { chat: 'Conversation', diag: 'Diagnosis', job: 'Job', forscan: 'FORScan log', you: 'You told it', log: 'Repair log', ford: 'Ford maintenance guide' };
 const byNew = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.created || 0) - (a.created || 0);
 
 /** Memory notes for one car (plus the ones about the whole garage), newest first. With no car: all of them. */

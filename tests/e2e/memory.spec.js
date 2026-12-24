@@ -1,11 +1,12 @@
 // Garage memory: conversations are saved, learned from and used later; the Memory page; FORScan's new tools.
 import { test, expect } from '@playwright/test';
-import { boot, mockAI, sseTool, forced, lastUserText } from './helpers.js';
+import { boot, mockAI, sseTool, forced, lastUserText, withoutFordNotes } from './helpers.js';
 
 const carId = (page, name) => page.evaluate(n => window.__garage.S.vehicles.find(v => v.name === n).id, name);
 
 test('it remembers: a conversation is saved, learned from, and used in the next one', async ({ page }) => {
   const errors = await boot(page, { key: true, provider: 'gemini', hash: 'ask' });
+  await withoutFordNotes(page);
   const zid = await carId(page, 'Zorro');
   const reqs = await mockAI(page, body => {
     const all = JSON.stringify(body.messages);
@@ -63,6 +64,7 @@ test('it remembers: a conversation is saved, learned from, and used in the next 
 
 test('the memory page: tell it something, fix it, search everything, forget it', async ({ page }) => {
   const errors = await boot(page, { hash: 'memory' });
+  await withoutFordNotes(page);
   const fid = await carId(page, 'Frenchy');
   await expect(page.locator('#memList')).toContainText('Nothing yet');
   await page.fill('#memText', 'Frenchy has a 2-inch lift from the previous owner.'); await page.selectOption('#memV', fid); await page.click('#memAdd button.pri');
@@ -93,6 +95,7 @@ function forscanCsv({ leak = true } = {}) {
 
 test("FORScan: Ford PID names, the fuel-trim map, X-Y plot, trends, a logging plan, questions, and the review is remembered", async ({ page }) => {
   const errors = await boot(page, { key: true, provider: 'gemini', hash: 'forscan' });
+  await withoutFordNotes(page);
   const zid = await carId(page, 'Zorro');
   const reqs = await mockAI(page, body => {
     const f = forced(body);

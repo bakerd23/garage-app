@@ -83,7 +83,7 @@ test('a garage set up before the car facts were known picks them up, keeping his
     Frenchy: [2015, '#f2c318'], Zorro: [2013, '#1c1c1c'], Inglewood: [2011, '#123456'],
   });
   const st = await page.evaluate(() => window.__garage.S.settings);
-  expect(st.seedRev).toBe(4); expect(st.garageName).toBe("Rob's Garage");
+  expect(st.seedRev).toBe(5); expect(st.garageName).toBe("Rob's Garage");
   expect(st.giftMessage).toContain('Zorro and Inglewood each');
   expect(st.giftMessage).not.toContain('Englewood');
   expect(errors).toEqual([]);
@@ -104,5 +104,34 @@ test('setup guide: what can be added, with live counts, and nothing required up 
   await page.goto('/#guide'); await expect(page.locator('#g-tools .gstat')).toHaveText('6 tools listed');
   // The car button opens that car's profile, where mileage goes.
   await page.click('#g-cars a'); await expect(page.locator('[data-pane="profile"]')).toBeVisible(); await expect(page).toHaveURL(/#car-[^~]+$/);
+  expect(errors).toEqual([]);
+});
+
+test("Eastwood's Ford maintenance schedule is built in, and the old booklet is taken out of a garage that had it", async ({ page }) => {
+  const errors = await boot(page);
+  const rems = () => page.evaluate(() => { const { S } = window.__garage; const e = S.vehicles.find(v => v.name === 'Eastwood'); return S.reminders.filter(r => r.vehicleId === e.id).map(r => [r.title, r.everyMiles, r.everyMonths, r.source?.page]); });
+  const r = await rems();
+  expect(r).toContainEqual(['Change engine oil and filter', 7500, 6, 5]);
+  expect(r).toContainEqual(['Replace spark plugs', 90000, null, 23]);
+  expect(r).toContainEqual(['Change engine coolant (Motorcraft Premium Gold)', 45000, 36, 5]);
+  expect(r).toHaveLength(12);
+  // Only Eastwood gets it; the special-conditions intervals are memories the AI reads.
+  expect(await page.evaluate(() => window.__garage.S.reminders.length)).toBe(12);
+  expect(await page.evaluate(() => window.__garage.S.notes.filter(n => n.source?.kind === 'ford').map(n => n.text))).toEqual([
+    expect.stringMatching(/^Ford 2008 Scheduled Maintenance Guide, owner checks \(p\. 8\)\. Every month/), expect.stringMatching(/^Ford 2008 Scheduled Maintenance Guide, special operating conditions \(p\. 42-45\)/)]);
+  await page.click('.carcard:has-text("Eastwood")');
+  await expect(page.locator('#v-car')).toContainText('Ford schedule p.');
+  // An older garage that downloaded the booklet as a manual: it is removed, and the schedule is added once.
+  await page.evaluate(async () => {
+    const { db, S } = window.__garage;
+    const e = S.vehicles.find(v => v.name === 'Eastwood');
+    for (const r of [...S.reminders]) await db.del('reminders', r.id);
+    await db.put('manuals', { id: 'oldguide', vehicleId: e.id, title: '2008 Ford Escape Maintenance Guide', src: 'https://www.fordservicecontent.com/Ford_Content/catalog/owner_guides/08frdmg3e.pdf', pages: 48 });
+    await db.put('settings', { ...S.settings, seedRev: 4 });
+  });
+  await page.reload(); await page.waitForFunction(() => window.__garage?.ready && window.__garage.S.ready);
+  expect(await page.evaluate(() => window.__garage.S.manuals.some(m => m.id === 'oldguide'))).toBe(false);
+  expect(await rems()).toHaveLength(12);
+  expect(await page.evaluate(() => window.__garage.S.notes.filter(n => n.source?.kind === 'ford').length)).toBe(2);
   expect(errors).toEqual([]);
 });

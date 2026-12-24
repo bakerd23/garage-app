@@ -18,7 +18,6 @@ const FORD = 'https://www.fordservicecontent.com/Ford_Content/';
 export const OFFICIAL = [
   { car: { name: 'Arnold', year: 2018, make: 'Ford', model: 'Flex' }, title: "2018 Ford Flex Owner's Manual", file: 'Arnold-2018-Ford-Flex-Owners-Manual.pdf', url: FORD + 'Catalog/owner_information/2018-Ford-Flex-Owners-Manual-version-2_om_EN-US-EN-CA_02_2018.pdf', mb: 6.3 },
   { car: { name: 'Eastwood', year: 2008, make: 'Ford', model: 'Escape' }, title: "2008 Ford Escape Owner's Manual", file: 'Eastwood-2008-Ford-Escape-Owners-Manual.pdf', url: FORD + 'catalog/owner_guides/08204og3e.pdf', mb: 2.7 },
-  { car: { name: 'Eastwood', year: 2008, make: 'Ford', model: 'Escape' }, title: '2008 Ford Escape Maintenance Guide', file: 'Eastwood-2008-Ford-Escape-Maintenance-Guide.pdf', url: FORD + 'catalog/owner_guides/08frdmg3e.pdf', mb: 0.3 },
   { car: { name: 'Golfball', year: 2005, make: 'Mercury', model: 'Montego' }, title: "2005 Mercury Montego Owner's Manual", file: 'Golfball-2005-Mercury-Montego-Owners-Manual.pdf', url: FORD + 'catalog/owner_guides/05mgoog2e.pdf', mb: 2.3 },
   { car: { name: 'Frenchy', year: 2015, make: 'Jeep', model: 'Wrangler' }, title: "2015 Jeep Wrangler Owner's Manual", file: 'Frenchy-2015-Jeep-Wrangler-Owners-Manual.pdf', url: 'https://vehicleinfo.mopar.com/assets/publications/en-us/Jeep/2015/Wrangler/255.pdf', mb: 5.7 },
   { car: { name: 'Zorro', year: 2013, make: 'Ford', model: 'Edge' }, title: "2013 Ford Edge Owner's Manual", file: 'Zorro-2013-Ford-Edge-Owners-Manual.pdf', url: FORD + 'catalog/owner_guides/13edgom4e.pdf', mb: 7.4 },

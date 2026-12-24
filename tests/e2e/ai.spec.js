@@ -132,7 +132,7 @@ for (const provider of ['claude', 'gemini']) test.describe(provider, () => {
     await page.goto('/#diagnose'); await expect(page.locator('#wbPast option')).toHaveCount(2);
     expect(reqs.length).toBe(3);
     // The diagnosis is remembered for later conversations, and later steps were given the car's memory.
-    const notes = await page.evaluate(() => window.__garage.S.notes.map(n => [n.source.kind, n.text]));
+    const notes = await page.evaluate(() => window.__garage.S.notes.filter(n => n.source.kind !== 'ford').map(n => [n.source.kind, n.text]));
     expect(notes).toEqual([['diag', expect.stringMatching(/^Diagnosed "Rough idle when cold" \(P0171, P0174\) as Cracked PCV hose \(90% confident\) after 2 tests: Smoke or spray test.*→ Fail/)]]);
     expect(lastUserText(reqs[0].body)).toContain('What the garage remembers about this car');
     await page.goto('/#memory'); await expect(page.locator('#memList .chip').first()).toHaveText('Diagnosis');

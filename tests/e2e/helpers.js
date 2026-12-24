@@ -192,3 +192,8 @@ export const MANUAL_PAGES = [
 ];
 export const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64');
 export const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+/** Memory tests count from an empty memory: removes the built-in Ford schedule notes a new garage starts with. */
+export async function withoutFordNotes(page) {
+  await page.evaluate(async () => { const { db, S } = window.__garage; for (const n of S.notes.filter(n => n.source?.kind === 'ford')) await db.del('notes', n.id); });
+}

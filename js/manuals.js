@@ -164,7 +164,9 @@ export async function buildSpecs(manualId, out) {
     const groups = {}; for (const [g, items] of Object.entries(r.groups || {})) if (Array.isArray(items) && items.length) groups[g] = items.filter(it => it?.name && it?.value);
     await db.put('specs', { id: v.id, manualId: m.id, built: today(), groups, summary: r.summary || '' });
     let added = 0, updated = 0;
-    for (const it of r.schedule || []) {
+    // A car with a built-in factory schedule (js/schedules.js) keeps it; the AI's reading of the manual doesn't add to it.
+    const builtIn = S.reminders.some(x => x.vehicleId === v.id && x.source?.book);
+    for (const it of builtIn ? [] : r.schedule || []) {
       if (!it?.item || (!it.everyMiles && !it.everyMonths)) continue;
       const ex = S.reminders.find(x => x.vehicleId === v.id && x.title.toLowerCase() === it.item.toLowerCase());
       if (ex) { await db.put('reminders', { ...ex, everyMiles: it.everyMiles ?? ex.everyMiles, everyMonths: it.everyMonths ?? ex.everyMonths, source: { manualId: m.id, page: it.page } }); updated++; }
