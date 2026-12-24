@@ -6,6 +6,6 @@ workers_dev = true
 # Private storage for the manual PDFs (filled by relay/upload.mjs). The id is not a secret.
 [[kv_namespaces]]
 binding = "MANUALS"
-id = "REPLACE_WITH_KV_ID"
+id = "ee92e1ec6a2048a583fbdab4ecd07023"
 
 # The secret code (CODE) is set with `npx wrangler secret put CODE`, never written here.

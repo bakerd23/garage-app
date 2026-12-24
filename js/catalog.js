@@ -5,7 +5,7 @@
 // which works for Mopar (the Jeep).
 
 /** Address of the deployed relay (relay/worker.js). Not a secret. */
-export const RELAY = 'https://garage-relay.REPLACE-ME.workers.dev';
+export const RELAY = 'https://garage-relay.dads-garage.workers.dev';
 
 /** The relay in use: RELAY, unless this browser was pointed at a test relay (localStorage garage-relay). */
 export const relayBase = () => { try { return localStorage.getItem('garage-relay') || RELAY; } catch { return RELAY; } };
