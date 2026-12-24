@@ -6,7 +6,12 @@
 <title>Rob's Garage</title>
 <meta name="description" content="A garage app for a home mechanic: AI shop assistant, owner's manuals that set up each car, live OBD-II with an AI co-pilot, a diagnostic workbench, hands-free job mode, an engine sound analyzer and FORScan log plotting.">
 <meta name="theme-color" content="#c8231b">
-<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Garage">
+<script>
+// Without a manifest an iPhone's Home Screen icon opens the address it was added from, which carries his setup (js/setup.js).
+// With one it would open start_url, in storage that has never seen the link.
+if (!(/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) { var l = document.createElement('link'); l.rel = 'manifest'; l.href = 'manifest.webmanifest'; document.head.append(l); }
+</script>
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -38,9 +43,24 @@
     <div class="small mute" id="autoNow"></div>
   </div>
   <div class="card" id="installTip" hidden style="display:grid;gap:6px;margin-bottom:16px">
-    <b>Give the garage its own icon</b>
-    <p class="small" style="margin:0">Tap the <b>Share</b> button at the bottom of Safari, then <b>Add to Home Screen</b>. The garage then opens like any other app, and the phone keeps its records safe.</p>
-    <button class="ghost small" id="installOk" style="justify-self:start">Got it</button>
+    <h3>Put the garage on your Home Screen</h3>
+    <div id="tipIos">
+      <p class="small" style="margin:0 0 6px">Takes ten seconds. It then opens like any other app, and the iPhone won't clear it out when it goes unused.</p>
+      <ol class="tipsteps">
+        <li>Tap <b>Share</b> <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4l4 4M7 10H5v11h14V10h-2"/></svg> in Safari's toolbar. If it isn't there, tap <b>•••</b> first.</li>
+        <li>Scroll down the list and tap <b>Add to Home Screen</b>.</li>
+        <li>Tap <b>Add</b>, then open <b>Garage</b> from its new icon from now on.</li>
+      </ol>
+      <p class="small mute" style="margin:0">Your cars and records come along. The manuals download once more there.</p>
+    </div>
+    <p class="small" id="tipOther" style="margin:0" hidden>It then opens like any other app, and your browser keeps its records safe.</p>
+    <div class="row"><button class="pri" id="installGo" hidden>Add it</button><button class="ghost small" id="installOk">Don't show this again</button></div>
+  </div>
+  <div class="card" id="pasteCard" hidden style="display:grid;gap:8px;margin-bottom:16px">
+    <h3>One more step</h3>
+    <p class="small" style="margin:0">This icon doesn't have your garage yet. Go to the text message with the setup link, press and hold the link, tap <b>Copy</b>, then paste it here.</p>
+    <div class="keybox"><input id="pasteIn" autocomplete="off" aria-label="Setup link" placeholder="Paste the setup link"><button class="pri" id="pasteGo">Open my garage</button></div>
+    <div class="small" id="pasteMsg"></div>
   </div>
   <div class="brief" id="brief" data-ai>
     <div class="row" style="justify-content:space-between"><h3>Garage briefing</h3><button class="ghost small" id="briefGo">Refresh</button></div>
@@ -61,7 +81,7 @@
 <section id="v-car" hidden>
   <div class="carhead band"><div id="carPic"></div><div>
     <a href="#garage" class="small">All vehicles</a>
-    <h1 id="carName"></h1><div id="carYmm" style="font-size:20px"></div>
+    <h1 id="carName"></h1><div id="carYmm" style="font-size:calc(20px*var(--ts))"></div>
     <dl class="kv" id="carKv"></dl>
     <div class="row"><button class="pri" id="carLog">Log work</button><button id="carAsk">Ask about it</button><button id="carDiag">Diagnose</button></div>
   </div></div>
@@ -110,7 +130,7 @@
         <label>Oil<input id="cf-oil" placeholder="5W-20, 6.0 qt with filter"></label>
         <label style="grid-column:1/-1">Notes<textarea id="cf-notes"></textarea></label>
         <div class="row" style="grid-column:1/-1"><button class="pri">Save profile</button>
-          <label class="btn" style="color:var(--ink);font-size:16px">Photo<input type="file" id="cf-photo" accept="image/*" hidden></label>
+          <label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts))">Photo<input type="file" id="cf-photo" accept="image/*" hidden></label>
           <button type="button" class="ghost" id="carDel">Delete vehicle</button></div>
       </form>
     </div>
@@ -127,7 +147,7 @@
       <div class="row" style="margin-top:8px">
         <button class="pri" id="qfGo">Fill in with<span class="ainame">Gemini</span></button>
         <button class="mic" data-for="qfText" type="button">Speak</button>
-        <label class="btn" style="color:var(--ink);font-size:16px">Receipt photo<input type="file" id="qfPhoto" accept="image/*" hidden></label>
+        <label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts))">Receipt photo<input type="file" id="qfPhoto" accept="image/*" hidden></label>
         <span class="small mute" id="qfMsg"></span>
       </div>
     </div>
@@ -174,7 +194,7 @@
     <div class="row">
       <button class="pri" id="askSend">Send</button><button type="button" id="askStop" hidden>Stop</button>
       <button class="mic" data-for="askIn" type="button">Speak</button>
-      <label class="btn" style="color:var(--ink);font-size:16px">Photo<input type="file" id="askPhoto" accept="image/*" hidden></label>
+      <label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts))">Photo<input type="file" id="askPhoto" accept="image/*" hidden></label>
       <span class="small mute" id="askPh"></span>
     </div>
   </form>
@@ -257,7 +277,7 @@
         <div class="row" style="justify-content:space-between"><h3>Trouble codes</h3><div class="row"><button id="dtcRead">Read codes</button><button id="dtcClear" class="ghost">Clear codes</button></div></div>
         <div id="dtcOut"></div>
         <div class="row" style="margin-top:14px"><select id="liveVeh" class="vsel" style="width:auto" aria-label="Vehicle"></select><button id="liveRec">Record</button><button id="liveSave" disabled>Save recording as log</button><span class="small mute" id="liveRecMsg"></span></div>
-        <details style="margin-top:10px"><summary class="small">Adapter console</summary><pre id="liveLog" style="max-height:180px;overflow:auto;font-size:12px"></pre></details>
+        <details style="margin-top:10px"><summary class="small">Adapter console</summary><pre id="liveLog" style="max-height:180px;overflow:auto;font-size:calc(12px*var(--ts))"></pre></details>
       </div>
     </div>
   </div>
@@ -268,7 +288,7 @@
   <div class="hero" style="margin-bottom:12px"><div><h1>Engine sound analyzer</h1><div class="mute">Hold the phone near the noise. The spectrogram shows where the energy is, and each peak is matched to engine orders from the RPM.</div></div></div>
   <div class="sound">
     <div>
-      <div class="row" style="margin-bottom:10px"><button class="pri" id="sndRec">Record 8 seconds</button><button id="sndLive">Live view</button><label class="btn" style="color:var(--ink);font-size:16px">Audio file<input type="file" id="sndFile" accept="audio/*" hidden></label><button id="sndDemo" class="ghost">Demo sound</button></div>
+      <div class="row" style="margin-bottom:10px"><button class="pri" id="sndRec">Record 8 seconds</button><button id="sndLive">Live view</button><label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts))">Audio file<input type="file" id="sndFile" accept="audio/*" hidden></label><button id="sndDemo" class="ghost">Demo sound</button></div>
       <canvas id="sgCanvas" height="0"></canvas>
       <canvas id="specCanvas" height="0" style="margin-top:8px"></canvas>
       <div class="small mute" id="sndMsg" style="margin-top:6px"></div>
@@ -290,7 +310,7 @@
     <div class="card" id="packCard" style="margin-top:20px;display:grid;gap:8px">
       <h3>Load a manuals pack</h3>
       <p class="small mute" style="margin:0">A pack file holds manuals that are already read and indexed. Its manuals are added to the right cars; nothing here is replaced.</p>
-      <label class="btn" style="color:var(--ink);font-size:16px;justify-self:start">Choose pack file<input type="file" id="packIn" accept=".json,application/json" hidden></label>
+      <label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts));justify-self:start">Choose pack file<input type="file" id="packIn" accept=".json,application/json" hidden></label>
       <div id="packProg" hidden><div class="prog"><i id="packBar"></i></div></div>
       <div class="small" id="packMsg" role="status"></div>
     </div>
@@ -331,7 +351,7 @@
   <div class="hero" style="margin-bottom:12px">
     <div><h1>FORScan logs</h1><div class="mute" id="fsName">Import a CSV exported from FORScan's Data Log, or try the sample.</div></div>
     <div class="row">
-      <label class="btn pri" style="color:#fff;font-size:16px">Import CSV<input type="file" id="fsFile" accept=".csv,.txt,text/csv" hidden></label>
+      <label class="btn pri" style="color:#fff;font-size:calc(16px*var(--ts))">Import CSV<input type="file" id="fsFile" accept=".csv,.txt,text/csv" hidden></label>
       <button id="fsSample">Sample log</button>
       <select id="fsSaved" style="width:auto;max-width:240px" aria-label="Saved logs"></select>
     </div>
@@ -357,7 +377,7 @@
     <div>
       <div class="row small" style="margin-bottom:6px"><span class="mute" id="fsWin">Drag across the chart to zoom. Double-click to reset.</span><span style="flex:1"></span><button id="fsOut" class="ghost">Zoom out</button><button id="fsReset" class="ghost">Reset</button><button id="fsPng" class="ghost">PNG</button></div>
       <canvas id="fsCanvas" height="0"></canvas>
-      <div class="cmp small" style="margin-top:8px"><span class="mute" id="fsCmpName">Compare with another log (before/after a repair):</span><label class="btn" style="color:var(--ink);font-size:15px;min-height:38px">Load "after" CSV<input type="file" id="fsCmpFile" accept=".csv,.txt" hidden></label><button id="fsCmpSample" class="ghost">Sample "after" log</button><button id="fsCmpClear" class="ghost" hidden>Clear comparison</button></div>
+      <div class="cmp small" style="margin-top:8px"><span class="mute" id="fsCmpName">Compare with another log (before/after a repair):</span><label class="btn" style="color:var(--ink);font-size:calc(15px*var(--ts));min-height:38px">Load "after" CSV<input type="file" id="fsCmpFile" accept=".csv,.txt" hidden></label><button id="fsCmpSample" class="ghost">Sample "after" log</button><button id="fsCmpClear" class="ghost" hidden>Clear comparison</button></div>
       <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>Automatic checks</h3><span class="small mute">Runs offline, no AI needed</span></div><div id="fsAuto" style="margin-top:8px"></div></div>
       <div class="card" style="margin-top:14px" id="fsMapCard"><div class="row" style="justify-content:space-between"><h3>Fuel trim map</h3><div class="row"><select id="fsMapBank" style="width:auto" aria-label="Bank" hidden><option value="1">Bank 1</option><option value="2">Bank 2</option></select><span class="small mute">Short + long term, warm engine only</span></div></div><div id="fsMap" style="margin-top:8px"></div></div>
       <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h3>X-Y plot</h3><div class="row small"><label class="xyl">X <select id="fsX" style="width:auto"></select></label><label class="xyl">Y <select id="fsY" style="width:auto"></select></label></div></div><canvas id="fsXY" height="0" style="margin-top:8px"></canvas><div class="small mute" id="fsXYMsg">Each dot is one sample in the part of the log shown above; zoom the chart to narrow it down. Red dots are early in the log, blue dots later.</div></div>
@@ -375,7 +395,7 @@
 
 <!-- MEMORY -->
 <section id="v-memory" class="band" hidden><div class="wrap">
-  <div class="hero" style="margin-bottom:12px"><div><h1>Garage memory</h1><div class="mute">Everything the AI knows about your cars, kept on this phone. It reads this before every answer, so you never have to explain a car's story twice.</div></div></div>
+  <div class="hero" style="margin-bottom:12px"><div><h1>Garage memory</h1><div class="mute">Everything the AI knows about your cars. It reads this before every answer, so you never have to explain a car's story twice.</div></div></div>
   <div class="memhow">
     <div><b>1. You talk</b><span class="small">Every conversation in the shop assistant is saved.</span></div>
     <div><b>2. It takes notes</b><span class="small">Afterwards it writes down what matters: readings, parts, what was ruled out, what you planned. Diagnoses and FORScan reviews are noted too.</span></div>
@@ -404,7 +424,7 @@
     <select id="tf-kind" style="flex:0 1 150px" aria-label="Own or want"><option value="own">I own it</option><option value="want">Wishlist</option></select>
     <button class="pri">Add</button>
   </form>
-  <div class="row" style="margin-bottom:20px" data-ai><label class="btn" style="color:var(--ink);font-size:16px">Photo of the toolbox<input type="file" id="toolPhoto" accept="image/*" hidden></label><span class="small mute" id="toolMsg"></span></div>
+  <div class="row" style="margin-bottom:20px" data-ai><label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts))">Photo of the toolbox<input type="file" id="toolPhoto" accept="image/*" hidden></label><span class="small mute" id="toolMsg"></span></div>
   <div class="cols" style="margin-top:0">
     <div><h2>On hand</h2><div class="list" id="toolOwn"></div></div>
     <div><h2>Wishlist</h2><div class="list" id="toolWant"></div></div>
@@ -424,6 +444,14 @@
   <div class="card lock-only" style="display:grid;gap:8px;margin-bottom:16px">
     <h2 style="margin:0">AI</h2>
     <p style="margin:0" id="lockAi"></p>
+    <details class="small"><summary>Got a new setup link?</summary><p style="margin:6px 0">Paste it here. Your cars and records stay.</p><div class="keybox"><input id="relinkIn" autocomplete="off" aria-label="New setup link"><button id="relinkGo">Use it</button></div><div id="relinkMsg"></div></details>
+  </div>
+  <div class="card" id="syncCard" hidden style="display:grid;gap:8px;margin-bottom:16px">
+    <h2 style="margin:0">Phone and computer</h2>
+    <p style="margin:0" id="syncMsg"></p>
+    <div class="small" id="syncWait"></div>
+    <p class="small mute" style="margin:0">Your cars, repairs, conversations, photos and logs stay the same on every device opened with your setup link, and a backup is kept in private online storage belonging to whoever set this up. They can also see when each device was last used, whether the AI is working, and error messages, but the app doesn't show them your questions or records.</p>
+    <div class="row"><button id="syncGo">Sync now</button></div>
   </div>
   <div class="card giver-only" style="display:grid;gap:10px">
     <h2 style="margin:0">AI</h2>
@@ -445,7 +473,7 @@
   </div>
   <div class="card giver-only" style="display:grid;gap:10px;margin-top:16px" id="sendCard">
     <h2 style="margin:0">Send the app to Dad</h2>
-    <p class="small" style="margin:0">Makes one link to text to his phone. Tapping it opens the garage with the AI already turned on and your name on the gift note, and the owner's manuals download by themselves. Nothing needs doing on his phone beforehand.</p>
+    <p class="small" style="margin:0">Makes one link for his phone and his computer. Opening it starts his garage with the AI already turned on and your name on the gift note, and the owner's manuals download by themselves. Both devices then stay in step, with a backup in your Cloudflare storage. None of your own test entries go with it.</p>
     <label>Sign the note as<input id="sendFrom" placeholder="Your name"></label>
     <label class="small" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="sendKey" checked style="width:20px;min-height:20px"> <span id="sendKeyLabel">Include the AI key saved in this browser</span></label>
     <div class="row"><button class="pri" id="sendMake">Make the link</button></div>
@@ -454,11 +482,17 @@
       <p class="small mute" style="margin:0">Text it, so it opens in his phone's own browser (links opened inside some email apps keep the garage there instead). Anyone with this link can use the AI key in it, so send it only to him.</p>
     </div>
     <div class="small" id="sendMsg"></div>
+    <details class="small"><summary>Already sent him a link from another browser?</summary><p style="margin:6px 0">Paste that link here first, so the next one opens the same garage instead of an empty one.</p><input id="sendOld" autocomplete="off" aria-label="A link you already sent"></details>
+  </div>
+  <div class="card giver-only" style="display:grid;gap:10px;margin-top:16px" id="healthCard">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Is it working for him?</h2><button id="healthGo">Check again</button></div>
+    <div class="list" id="healthOut"></div>
+    <p class="small mute" style="margin:0">Only whether things work: when each device was last used, the AI, the manuals and error messages. No questions, answers or records.</p>
   </div>
   <div class="card" style="display:grid;gap:10px;margin-top:16px">
     <h2 style="margin:0">Backup</h2>
-    <p class="small" style="margin:0">Everything lives on this device. Download a backup file to keep it safe or to move it to another phone or computer, then restore it there.</p>
-    <div class="row"><button class="pri" id="bkExport">Download backup</button><label class="btn" style="color:var(--ink);font-size:16px">Restore from file<input type="file" id="bkImport" accept=".json,application/json" hidden></label></div>
+    <p class="small" style="margin:0">Everything is saved on this device. Download a backup file to keep it safe or to move it to another phone or computer, then restore it there.</p>
+    <div class="row"><button class="pri" id="bkExport">Download backup</button><label class="btn" style="color:var(--ink);font-size:calc(16px*var(--ts))">Restore from file<input type="file" id="bkImport" accept=".json,application/json" hidden></label></div>
     <div class="small" id="bkMsg"></div>
     <div class="small mute" id="storeInfo"></div>
   </div>
@@ -466,6 +500,7 @@
     <h2 style="margin:0">Look and voice</h2>
     <div class="row"><button id="tourSet">Replay the app tour</button><a class="btn" href="#guide">Setup guide</a></div>
     <label>Theme<select id="themeSel"><option value="">Match the phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+    <label>Text size<select id="textSel"><option value="">Normal</option><option value="large">Large</option><option value="xl">Extra large</option></select></label>
     <label>Read-aloud voice<select id="voiceSel"></select></label>
     <div class="small mute" id="voiceInfo"></div>
   </div>
@@ -515,7 +550,7 @@
   <div class="row" style="justify-content:space-between"><h3>Snap and identify</h3><button class="ghost" id="snapX">Close</button></div>
   <p class="small mute" style="margin:6px 0">A part, a leak, a warning light, a tire sidewall, a receipt, a VIN plate or a fuse box. <span class="ainame">Gemini</span> identifies it and files it in the right place.</p>
   <div class="nokey" data-nokey hidden>Snap needs an AI key (Gemini's is free). <a href="#settings">Add your API key in Settings</a>.</div>
-  <div class="row"><label class="btn pri" style="color:#fff;font-size:16px">Take or choose photo<input type="file" id="snapFile" accept="image/*" capture="environment" hidden></label><select id="snapV" class="vsel" style="width:auto" aria-label="Vehicle"></select></div>
+  <div class="row"><label class="btn pri" style="color:#fff;font-size:calc(16px*var(--ts))">Take or choose photo<input type="file" id="snapFile" accept="image/*" capture="environment" hidden></label><select id="snapV" class="vsel" style="width:auto" aria-label="Vehicle"></select></div>
   <input id="snapNote" placeholder="Optional: what should the AI look at?" style="margin-top:8px">
   <img id="snapImg" class="snapprev" alt="" hidden>
   <div id="snapOut"></div>

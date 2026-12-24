@@ -20,6 +20,10 @@ import * as memView from './memory-view.js';
 import { startTour, maybeTour } from './tour.js';
 import * as guide from './guide.js';
 import { scheduleFor } from './schedules.js';
+import * as sync from './sync.js';
+import * as setup from './setup.js';
+
+export const APP_VERSION = 12; // the number in sw.js
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -77,12 +81,12 @@ async function fixSeed() {
 async function applySchedules() {
   for (const v of S.vehicles) {
     const sc = scheduleFor(v); if (!sc) continue;
-    for (const it of sc.items) {
+    for (const [i, it] of sc.items.entries()) {
       const ex = S.reminders.find(r => r.vehicleId === v.id && r.title.toLowerCase() === it.item.toLowerCase());
-      if (!ex) await db.put('reminders', { id: uid(), vehicleId: v.id, title: it.item, everyMiles: it.everyMiles, everyMonths: it.everyMonths, lastDate: null, lastMiles: null, note: it.note || '', source: { book: sc.book, page: it.page } });
+      if (!ex) await db.put('reminders', { id: `sch-${v.id}-${i}`, vehicleId: v.id, title: it.item, everyMiles: it.everyMiles, everyMonths: it.everyMonths, lastDate: null, lastMiles: null, note: it.note || '', source: { book: sc.book, page: it.page } }, SEEDED);
     }
     // Saved whole (ordinary memories are capped at 600 characters) and matched by ref, so an edit by him isn't re-added.
-    for (const [i, text] of (sc.notes || []).entries()) { const ref = sc.car.name + ':' + i; if (!S.notes.some(n => n.source?.kind === 'ford' && n.source.ref === ref)) await db.put('notes', { id: uid(), vehicleId: v.id, text, source: { kind: 'ford', ref }, date: today(), created: Date.now() }); }
+    for (const [i, text] of (sc.notes || []).entries()) { const ref = sc.car.name + ':' + i; if (!S.notes.some(n => n.source?.kind === 'ford' && n.source.ref === ref)) await db.put('notes', { id: `ford-${v.id}-${i}`, vehicleId: v.id, text, source: { kind: 'ford', ref }, date: today(), created: Date.now() }, SEEDED); }
   }
 }
 /** The separate 2008 maintenance booklet was downloaded as a manual before its schedule was built in: take it out. */
@@ -93,12 +97,19 @@ async function dropOldGuide() {
   }
 }
 
-async function seed() {
-  if (S.vehicles.length || S.settings.seeded) return fixSeed();
-  let i = 0; for (const v of SEED) await db.put('vehicles', { ...v, id: uid(), order: i++ });
-  for (const name of SEED_TOOLS) await db.put('tools', { id: uid(), name, kind: 'own' });
+// Starting data has the same ids and the same very early time on every device, so his phone and computer start from the
+// same cars instead of two sets, and anything he has changed on one beats the starting data on the other.
+const SEEDED = { t: 1 };
+async function seed(from = '') {
+  if (S.vehicles.length || S.settings.seeded) {
+    await fixSeed();
+    if (from && from !== S.settings.giftFrom) await db.put('settings', { ...S.settings, id: 'main', giftFrom: from });
+    return;
+  }
+  let i = 0; for (const v of SEED) await db.put('vehicles', { ...v, id: v.name.toLowerCase(), order: i++ }, SEEDED);
+  for (const [n, name] of SEED_TOOLS.entries()) await db.put('tools', { id: 'tool-' + n, name, kind: 'own' }, SEEDED);
   await applySchedules();
-  await db.put('settings', { id: 'main', seeded: true, garageName: "Rob's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120, seedRev: SEED_REV });
+  await db.put('settings', { id: 'main', seeded: true, garageName: "Rob's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: from, laborRate: 120, seedRev: SEED_REV }, SEEDED);
 }
 
 /* ---------- routing ---------- */
@@ -106,7 +117,8 @@ const VIEWS = ['garage', 'car', 'log', 'ask', 'diagnose', 'job', 'live', 'sound'
 const MOD = { ask, manuals, forscan, live, diagnose: workbench, job, sound, memory: memView, guide };
 export const cur = { v: 'garage', arg: null };
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)) || 'garage'; let v = h, arg = null, tab = null;
+  if (location.hash.startsWith('#setup=')) { location.reload(); return; } // a setup link opened while the app was already open
+  const h = setup.page(); let v = h, arg = null, tab = null;
   if (h === 'giver') { unlock(); return; }
   if (h.startsWith('car-')) { v = 'car'; [arg, tab] = h.slice(4).split('~'); if (tab) history.replaceState(null, '', '#car-' + arg); }
   if (!VIEWS.includes(v)) v = 'garage';
@@ -115,7 +127,7 @@ function route() {
   $$('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'car' ? 'garage' : v)));
   if (changed) { if (prev !== v) MOD[prev]?.leave?.(); onEnter[v]?.(arg); MOD[v]?.enter?.(arg); window.scrollTo(0, 0); $('nav a.on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }
   if (tab && v === 'car') setCarTab(tab);
-  render();
+  setup.carry(); render();
 }
 const onEnter = {};
 function render() {
@@ -130,7 +142,7 @@ export const rerender = render;
 function refreshAi() {
   const k = ai.hasKey();
   $$('.ainame').forEach(e => e.textContent = ai.name());
-  const lockMsg = `The AI isn't switched on on this phone yet. Ask ${setterName()} to send the setup link again.`;
+  const lockMsg = `The AI isn't switched on on this device yet. Ask ${setterName()} to send the setup link again.`;
   $$('[data-nokey]').forEach(e => { e.hidden = k; if (!k && locked()) e.textContent = lockMsg; });
   $('#askSend').disabled = !k;
 }
@@ -187,7 +199,7 @@ async function briefAuto() {
   if (briefLoaded) return; briefLoaded = true;
   const b = await db.get('meta', 'briefing');
   if (b?.text) $('#briefOut').innerHTML = md(b.text) + `<div class="small mute">Briefing from ${esc(fmtDay(b.day))}</div>`;
-  if (ai.hasKey() && b?.day !== today() && S.vehicles.length) runBrief();
+  if (ai.hasKey() && b?.day !== today() && S.vehicles.length && !ai.offline()) runBrief();
 }
 async function runBrief() {
   const out = $('#briefOut'); if (briefBusy || !needKey(out)) return; briefBusy = true;
@@ -289,6 +301,7 @@ async function forecast() {
 
 /* ---------- log ---------- */
 let editingId = null, editingPhotos = [], remChecked = new Set();
+onEnter.settings = () => { if (localStorage.getItem('garage-dad-sync') || !locked()) renderHealth(); };
 onEnter.log = () => { if (!$('#lf-date').value) $('#lf-date').value = today(); syncRemChecks(); };
 function renderLog() {
   const q = $('#logQ').value.trim().toLowerCase(), fv = $('#logV').value;
@@ -388,10 +401,11 @@ async function toolPhoto(e) {
 /* ---------- settings ---------- */
 let setFilled = false;
 async function renderSettings() {
-  $('#lockAi').textContent = ai.hasKey() ? `Switched on and ready. ${setterName() === 'whoever set up the app' ? 'It was set up for you' : setterName() + ' set it up'}, and looks after it.` : `Not switched on yet on this phone. Ask ${setterName()} to send the setup link again.`;
+  $('#lockAi').textContent = ai.hasKey() ? `Switched on and ready. ${setterName() === 'whoever set up the app' ? 'It was set up for you' : setterName() + ' set it up'}, and looks after it.` : `Not switched on yet on this device. Ask ${setterName()} to send the setup link again.`;
   if (locked()) { if (!setFilled && S.ready) { setFilled = true; $('#sf-rate').value = S.settings.laborRate || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; } }
   else await renderAiSettings();
   if (!setFilled && S.ready) { setFilled = true; const s = S.settings; $('#sf-name').value = s.garageName || ''; $('#sf-title').value = s.giftTitle || ''; $('#sf-msg').value = s.giftMessage || ''; $('#sf-from').value = s.giftFrom || ''; $('#sf-rate').value = s.laborRate || ''; $('#sendFrom').value = s.giftFrom || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; }
+  $('#textSel').value = localStorage.getItem('garage-text') || ''; renderSync();
   const vs = $('#voiceSel');
   if (canSpeak && vs.options.length <= 1) { const voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); vs.innerHTML = '<option value="">Default voice</option>' + voices.map(v => `<option>${esc(v.name)}</option>`).join(''); vs.value = localStorage.getItem('garage-voice') || ''; }
   $('#voiceInfo').textContent = [canSpeak ? 'Read-aloud works in this browser.' : 'Read-aloud is not supported in this browser.', canDictate ? 'Dictation works in this browser.' : 'Voice dictation is not supported in this browser (Chrome, Edge and Safari support it).'].join(' ');
@@ -421,7 +435,7 @@ async function renderAiSettings() {
     }
   } finally { aiSetBusy = false; }
 }
-function applyTheme() { const t = localStorage.getItem('garage-theme'); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
+function applyTheme() { const x = localStorage.getItem('garage-text'); x ? document.documentElement.dataset.text = x : delete document.documentElement.dataset.text; const t = localStorage.getItem('garage-theme'); t ? document.documentElement.dataset.theme = t : delete document.documentElement.dataset.theme; }
 
 /* ---------- about / welcome ---------- */
 function renderAbout() {
@@ -494,6 +508,12 @@ function bind() {
   $('#modelSel').onchange = e => ai.setDefaultModel(e.target.value);
   $('#usageReset').onclick = () => { ai.resetUsage(); renderSettings(); };
   $('#themeSel').onchange = e => { e.target.value ? localStorage.setItem('garage-theme', e.target.value) : localStorage.removeItem('garage-theme'); applyTheme(); forscan.redraw?.(); };
+  $('#textSel').onchange = e => { e.target.value ? localStorage.setItem('garage-text', e.target.value) : localStorage.removeItem('garage-text'); applyTheme(); forscan.redraw?.(); };
+  $('#syncGo').onclick = () => sync.syncNow();
+  $('#healthGo').onclick = renderHealth;
+  $('#sendOld').onchange = e => { const d = setup.readLink(e.target.value); if (d?.s) { localStorage.setItem('garage-dad-sync', d.s); $('#sendMsg').textContent = 'Got it. New links from this browser open the same garage.'; renderHealth(); } else $('#sendMsg').textContent = 'That isn\'t a link with a sync code in it.'; e.target.value = ''; };
+  for (const [box, btn, out] of [['#pasteIn', '#pasteGo', '#pasteMsg'], ['#relinkIn', '#relinkGo', '#relinkMsg']]) $(btn).onclick = () => { if (!setup.pasteLink($(box).value)) $(out).textContent = 'That isn\'t a setup link. Copy the whole link from the text message and paste it here.'; };
+  $('#installGo').onclick = async () => { const e = installEvent; installEvent = null; await e?.prompt(); maybeInstallTip(); };
   $('#voiceSel').onchange = e => { localStorage.setItem('garage-voice', e.target.value); pickVoice(e.target.value); };
   $('#bkExport').onclick = async () => { $('#bkMsg').innerHTML = thinking('Packing up…'); try { const s = await db.exportBackup(p => $('#bkMsg').innerHTML = thinking('Packing files ' + Math.round(p * 100) + '%')); download('garage-backup-' + today() + '.json', s, 'application/json'); $('#bkMsg').textContent = `Backup downloaded (${(s.length / 1048576).toFixed(1)} MB). Keep it somewhere safe, like email or a cloud drive.`; } catch (e) { $('#bkMsg').textContent = 'Backup failed: ' + e.message; } };
   $('#bkImport').addEventListener('change', async e => {
@@ -514,9 +534,12 @@ function bind() {
   $('#sendMake').onclick = async () => {
     const from = $('#sendFrom').value.trim(), withKey = $('#sendKey').checked && ai.hasKey();
     if (from && from !== S.settings.giftFrom) await db.put('settings', { ...S.settings, id: 'main', giftFrom: from });
-    $('#sendLink').value = setupLink({ key: withKey ? ai.getKey() : '', provider: ai.provider(), from, code: relayCode() });
+    // One garage for him, however many times a link is made: the code is kept and reused.
+    let code = localStorage.getItem('garage-dad-sync'); if (!code && relayCode()) { code = sync.newCode(); localStorage.setItem('garage-dad-sync', code); }
+    localStorage.setItem('garage-giver', '1');
+    $('#sendLink').value = setup.setupLink({ key: withKey ? ai.getKey() : '', provider: ai.provider(), from, code: relayCode(), sync: relayCode() ? code : '' });
     $('#sendOut').hidden = false;
-    $('#sendMsg').textContent = (relayCode() ? '' : 'This browser has no manuals code yet, so the Ford manuals won\'t download on his phone. ') + (withKey ? `The link turns on ${ai.name()} with this browser's key${from ? ' and signs the note as ' + from : ''}.` : `The link has no AI key${from ? '; it signs the note as ' + from : ''}. He would need to add a key in Settings himself.`);
+    $('#sendMsg').textContent = (relayCode() ? '' : 'This browser has no manuals code yet, so the Ford manuals won\'t download on his phone and his devices won\'t sync. Open your own setup link first. ') + (withKey ? `The link turns on ${ai.name()} with this browser's key${from ? ' and signs the note as ' + from : ''}.` : `The link has no AI key${from ? '; it signs the note as ' + from : ''}. He would need to add a key in Settings himself.`);
   };
   $('#sendCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#sendLink').value); toast('Link copied'); } catch { $('#sendLink').select(); toast('Press Ctrl+C to copy'); } };
 }
@@ -528,29 +551,11 @@ export async function addSpec(vid, group, item) {
   await db.put('specs', sp);
 }
 
-/* ---------- setup link: #setup=<base64url JSON {v, p: provider, k: key, f: signature, r: manuals code}> ---------- */
-const b64u = s => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unb64u = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)));
-export function setupLink({ key, provider, from, code }) {
-  const d = { v: 1 }; if (key) { d.p = provider; d.k = key; } if (from) d.f = from; if (code) d.r = code;
-  return location.origin + location.pathname.replace(/index\.html$/, '') + '#setup=' + b64u(JSON.stringify(d));
-}
 /** #giver: shows the AI and app settings again on a phone that a setup link locked. */
 function unlock() {
-  localStorage.removeItem('garage-locked'); history.replaceState(null, '', location.pathname + location.search + '#settings');
+  localStorage.removeItem('garage-locked'); if (!db.syncCode()) localStorage.setItem('garage-giver', '1'); history.replaceState(null, '', location.pathname + location.search + '#settings');
   toast('App settings are showing on this device.'); route();
 }
-/** Reads a setup link once, applies it, and takes it out of the address bar so the key isn't left in view. */
-async function applySetup() {
-  const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)/); if (!m) return;
-  history.replaceState(null, '', location.pathname + location.search + '#garage');
-  let d; try { d = JSON.parse(unb64u(m[1])); } catch { return toast('That setup link looks damaged. Ask for a new one.'); }
-  if (d.k && ai.PROVIDERS[d.p]) { ai.setProvider(d.p); ai.setKey(d.k, d.p); }
-  if (d.r) localStorage.setItem('garage-relay-code', String(d.r));
-  if (d.g) localStorage.removeItem('garage-locked'); else localStorage.setItem('garage-locked', '1');
-  if (d.f && S.ready) await db.put('settings', { ...S.settings, id: 'main', giftFrom: String(d.f).slice(0, 80) });
-}
-
 function renderAuto(a) {
   const box = $('#autoMan'); if (!box) return;
   if (!a.total) { box.hidden = true; return; }
@@ -563,26 +568,80 @@ function renderAuto(a) {
   $('#autoBar').style.width = (100 * (ok + (part.length ? part[0] / part[1] : 0)) / n).toFixed(1) + '%';
 }
 
+let installEvent = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvent = e; maybeInstallTip(); });
+addEventListener('appinstalled', () => { installEvent = null; $('#installTip').hidden = true; });
 function maybeInstallTip() {
-  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  $('#installTip').hidden = !(ios && !standalone && localStorage.getItem('garage-install-tip') !== 'done');
+  const ios = setup.isIos(), show = !setup.installed() && localStorage.getItem('garage-install-tip') !== 'done' && (ios || (installEvent && locked()));
+  $('#installTip').hidden = !show; $('#tipIos').hidden = !ios; $('#tipOther').hidden = ios; $('#installGo').hidden = ios || !installEvent;
+  $('#pasteCard').hidden = !setup.needsPaste();
+}
+
+/* ---------- connection, sync and health ---------- */
+function showNet() { status(ai.offline() ? 'No internet connection. Manuals, records and FORScan charts still work; the AI needs a connection.' : ''); }
+const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return !t ? 'never' : m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + (Math.round(m / 60) === 1 ? ' hour ago' : ' hours ago') : fmtDay(new Date(t).toLocaleDateString('en-CA')); };
+function renderSync() {
+  const st = sync.STATE, on = !!db.syncCode(); $('#syncCard').hidden = !on; if (!on) return;
+  const n = st.waiting + st.files;
+  $('#syncMsg').textContent = st.busy ? 'Syncing…' : { '': `Up to date. Last synced ${ago(st.last)}.`, offline: `No connection right now. Changes are saved here and go out by themselves later. Last synced ${ago(st.last)}.`, refused: `Sync isn't allowed with this setup link. Ask ${setterName()} for a new one. Everything is still saved on this device.`, full: `The shared storage is full. Everything is still saved on this device. Let ${setterName()} know.` }[st.error] ?? `Sync is having trouble and will keep trying. Last synced ${ago(st.last)}.`;
+  $('#syncWait').textContent = !st.busy && n ? `${n} change${n === 1 ? '' : 's'} waiting.` : '';
+}
+/** What the giver's health page sees from this device: times, counts and error codes. Never questions, answers or records. */
+async function healthReport() {
+  const u = ai.usage(), h = ai.aiHealth(), ua = navigator.userAgent, si = await db.storageInfo().catch(() => ({}));
+  const kind = /iPhone/.test(ua) ? 'iPhone' : setup.isIos() ? 'iPad' : /Android/.test(ua) ? 'Android phone' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows computer' : 'Computer';
+  return {
+    kind, app: setup.installed(), version: APP_VERSION, provider: ai.provider(), key: ai.hasKey(),
+    ai: { ok: h.ok || 0, fail: h.fail || 0, code: h.code || '', status: h.status || 0 }, quota: h.quotaDay === ai.quotaDay(), usedUp: ai.provider() === 'gemini' ? ai.exhaustedToday().length : 0,
+    today: u.today.calls, manuals: S.manuals.filter(m => db.isOfficial(m) && m.indexed).length, manualsMissing: manuals.missingOfficial().length,
+    kept: !!si.persisted, errors: sync.errors(),
+  };
+}
+const AI_FAIL = { auth: 'the AI key was rejected. Make a new key and send him a new link', permission: 'the AI key isn\'t allowed to do that. Make a new key and send him a new link', quota: 'the free daily limit was used up', rate: 'too many requests at once', overloaded: 'the AI service was overloaded', server: 'the AI service had an error', timeout: 'the AI took too long to answer', network: 'the connection dropped', billing: 'the Claude account is out of credit', region: 'Gemini isn\'t offered there' };
+/** One device in plain words. */
+export function healthRow(d, now = Date.now()) {
+  const s = d.status || {}, a = s.ai || {}, bad = [], fine = [];
+  const failing = a.fail > (a.ok || 0);
+  if (!s.key) bad.push('No AI key on this device.');
+  else if (s.quota && failing) bad.push('The free daily AI limit is used up. It resets at midnight Pacific.');
+  else if (failing) bad.push(`The AI's last answer failed ${ago(a.fail)}: ${AI_FAIL[a.code] || 'error ' + (a.status || a.code)}.`);
+  else fine.push(a.ok ? `The AI is working. Last answer ${ago(a.ok)}, ${s.today || 0} request${s.today === 1 ? '' : 's'} on its latest day.` : 'The AI is on but hasn\'t been used yet.');
+  if (s.manualsMissing) bad.push(`${s.manuals} of ${s.manuals + s.manualsMissing} owner's manuals are ready; the rest download when the app is open.`); else fine.push(`All ${s.manuals} owner's manuals are ready.`);
+  return { name: (s.kind || 'Device') + (s.app ? ', from its icon' : ', in the browser'), seen: `Last used ${ago(d.seen)}`, ok: !bad.length, quiet: now - d.seen > 14 * 864e5, bad, fine, errors: (s.errors || []).map(e => `${ago(e.at)}: ${e.where}: ${e.msg}${e.n > 1 ? ` (${e.n} times)` : ''}`) };
+}
+async function renderHealth() {
+  const code = localStorage.getItem('garage-dad-sync'), out = $('#healthOut'); if (locked()) return;
+  if (!code) { out.innerHTML = '<p class="small mute" style="margin:0">Shows up once you make his link above. If you already sent him one from another browser, paste it above first.</p>'; return; }
+  if (!relayCode()) { out.innerHTML = '<p class="small mute" style="margin:0">This browser needs your own setup link first.</p>'; return; }
+  out.innerHTML = thinking('Checking…');
+  try {
+    const h = await sync.health(code);
+    out.innerHTML = h.devices.length ? h.devices.map(d => healthRow(d, h.now)).map(r => `<div class="item"><div><b>${esc(r.name)}</b><div class="small mute">${esc(r.seen)}</div>${[...r.bad, ...r.fine].map(t => `<div class="small">${esc(t)}</div>`).join('')}${r.errors.length ? `<details class="small"><summary>Recent errors (${r.errors.length})</summary>${r.errors.map(t => `<div class="mute">${esc(t)}</div>`).join('')}</details>` : ''}</div><span class="chip ${r.ok ? 'ok' : 'warn'}">${r.ok ? 'Working' : 'Look at this'}</span></div>`).join('') + `<p class="small mute" style="margin:8px 0 0">${h.records} records backed up, ${(h.bytes / 1048576).toFixed(1)} MB.</p>` : '<p class="small mute" style="margin:0">He hasn\'t opened the link yet.</p>';
+  } catch (e) { out.innerHTML = `<p class="small mute" style="margin:0">${e.kind === 'offline' ? 'Couldn\'t reach the storage. Check your connection.' : e.kind === 'refused' ? 'The storage refused this browser\'s code. Open your own setup link again.' : 'The storage had an error. Try again in a minute.'}</p>`; }
 }
 
 async function start() {
+  addEventListener('error', e => sync.note('app', e.message)); addEventListener('unhandledrejection', e => sync.note('app', e.reason?.message || e.reason));
   applyTheme(); if (canSpeak) { speechSynthesis.onvoiceschanged = () => pickVoice(localStorage.getItem('garage-voice') || ''); pickVoice(localStorage.getItem('garage-voice') || ''); }
   hydrate.observe(document.body, { childList: true, subtree: true });
   bind();
   for (const m of [ask, manuals, forscan, live, workbench, job, sound, snap, memView]) m.init?.();
-  try { await db.openDb(); await db.load(); await seed(); await applySetup(); }
-  catch (e) { status('Could not open storage on this device: ' + (e.message || e) + '. Private browsing can block it.'); console.warn(e); }
+  let link = {}, broken = false;
+  try {
+    link = await setup.applySetup(); await db.openDb(); await db.load(); await seed(link.from);
+    sync.setHooks(healthReport, async (kind, id) => { if (kind === 'blobs') await manuals.readArrived(id).catch(e => sync.note('manual', e.message)); });
+    sync.onSync(() => { if (cur.v === 'settings') renderSync(); });
+    await sync.start();
+  }
+  catch (e) { broken = true; status('Could not open storage on this device: ' + (e.message || e) + '. Private browsing can block it.'); console.warn(e); }
   navigator.storage?.persist?.().catch(() => { });
   db.onChange(() => render()); ai.onAiChange(() => { if (cur.v === 'settings') renderSettings(); refreshAi(); });
   addEventListener('hashchange', route);
-  route(); maybeTour(); maybeInstallTip();
+  route(); maybeTour(); maybeInstallTip(); if (link.message) toast(link.message);
+  addEventListener('online', () => { showNet(); manuals.autoManuals(); }); addEventListener('offline', showNet); if (!broken) showNet();
   manuals.onAuto(renderAuto);
   if (S.ready && localStorage.getItem('garage-auto-manuals') !== 'off') setTimeout(() => manuals.autoManuals(), 1500);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
-  window.__garage = { db, S, ai, ready: true };
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || localStorage.getItem('garage-sw') === '1')) navigator.serviceWorker.register('sw.js').catch(() => { });
+  window.__garage = { db, S, ai, sync, ready: true };
 }
 start();

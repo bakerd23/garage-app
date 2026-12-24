@@ -76,7 +76,7 @@ export class AiError extends Error {
 function lockedText(message, code) {
   let locked = false; try { locked = localStorage.getItem('garage-locked') === '1'; } catch { }
   if (!locked || !/Settings/.test(message)) return message;
-  return code === 'quota' ? message.replace(/ If .*$/, '') : "The AI isn't working on this phone right now. Ask whoever set up the app to send the setup link again.";
+  return code === 'quota' ? message.replace(/ If .*$/, '') : "The AI isn't working on this device right now. Ask whoever set up the app to send the setup link again.";
 }
 function claudeFriendly(status, body) {
   const type = body?.error?.type, msg = body?.error?.message || '';
@@ -145,9 +145,47 @@ function withStyle(system) {
   if (Array.isArray(system)) return [...system, { type: 'text', text: STYLE }];
   return system ? system + '\n\n' + STYLE : STYLE;
 }
-export function stream(opts) {
+export async function stream(opts) {
   opts = { ...opts, system: withStyle(opts.system) };
-  return provider() === 'gemini' ? geminiStream(opts) : claudeStream(opts);
+  try { const r = await watched(opts, provider() === 'gemini' ? geminiStream : claudeStream); record('ok'); return r; }
+  catch (e) { if (!['aborted', 'no_key', 'offline'].includes(e?.code)) record('fail', e); throw e; }
+}
+
+/* ---------- no connection ---------- */
+const OFFLINE = 'No internet connection, so the AI can\'t answer right now. Manuals, records and FORScan charts still work without one.';
+export const offline = () => globalThis.navigator?.onLine === false;
+/** How often a silent request is double-checked, and how long the check itself may take. */
+export const _net = { every: 8000, wait: 6000, async probe() { // is anything reachable at all? HEAD goes past the service worker's cache
+  try { await fetch('./?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout?.(this.wait) }); return true; } catch { return false; }
+} };
+/** One bar of signal can leave a request hanging for minutes. While no answer has started, keep checking that the internet is there. */
+async function watched(opts, run) {
+  if (offline()) throw new AiError(OFFLINE, 'offline');
+  const ac = new AbortController(), stop = () => ac.abort(); let heard = false, lost = false, misses = 0, over = false, timer = null;
+  if (opts.signal?.aborted) stop(); else opts.signal?.addEventListener('abort', stop, { once: true });
+  const check = async () => {
+    if (over || heard) return;
+    if (offline() || !(await _net.probe())) misses++; else misses = 0;
+    if (over || heard) return;
+    if (misses >= 2 || offline()) { lost = true; ac.abort(); return; }
+    timer = setTimeout(check, misses ? 1000 : _net.every);
+  };
+  if (globalThis.document) timer = setTimeout(check, _net.every);
+  try { return await run({ ...opts, signal: ac.signal, onText: t => { heard = true; opts.onText?.(t); } }); }
+  catch (e) {
+    if (lost && !opts.signal?.aborted) throw new AiError(OFFLINE, 'offline');
+    if (e?.code === 'network' && !e.partial && (offline() || (globalThis.document && !(await _net.probe())))) throw new AiError(OFFLINE, 'offline');
+    throw e;
+  } finally { over = true; clearTimeout(timer); opts.signal?.removeEventListener('abort', stop); }
+}
+
+/* ---------- is it working? (for the giver's health page: times and error codes only) ---------- */
+const HEALTH = 'garage-ai-health';
+export const aiHealth = () => { try { return JSON.parse(ls.get(HEALTH)) || {}; } catch { return {}; } };
+function record(kind, e) {
+  const h = aiHealth(); h[kind] = Date.now();
+  if (kind === 'fail') { h.code = e?.code || 'error'; h.status = e?.status || 0; if (h.code === 'quota') h.quotaDay = quotaDay(); }
+  ls.set(HEALTH, JSON.stringify(h));
 }
 
 /* ---------- Claude ---------- */

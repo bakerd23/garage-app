@@ -1,6 +1,6 @@
 # Rob's Garage
 
-A garage app for a home mechanic, built as a Christmas present. It keeps every car's manuals, records and specs on your phone, and puts AI to work as a shop assistant, diagnostician and co-pilot. The AI runs on **Google's Gemini for free** by default, with Anthropic's Claude available as a paid upgrade in Settings. The point is that the AI does the paperwork: you upload a manual, take a photo, say what you did, or plug in an OBD adapter, and the app files it.
+A garage app for a home mechanic, built as a Christmas present. It keeps every car's manuals, records and specs on your phone and computer, and puts AI to work as a shop assistant, diagnostician and co-pilot. The AI runs on **Google's Gemini for free** by default, with Anthropic's Claude available as a paid upgrade in Settings. The point is that the AI does the paperwork: you upload a manual, take a photo, say what you did, or plug in an OBD adapter, and the app files it.
 
 **Open it:** https://bakerd23.github.io/garage-app/
 
@@ -29,14 +29,16 @@ The first time the app opens it walks through every feature on the real screens,
 A page (linked from the Garage page, Settings and the tour) listing what can go in: car details, past repairs, tools on hand, when things were last done, things the AI should know, a baseline FORScan log, extra manuals. Each part says why it helps the AI, gives examples, shows how much is in so far, and links to where it's added. Nothing is required up front; he can add things as he remembers them.
 
 ### It remembers
-Regular chatbots forget a conversation when it ends. Here, every conversation is saved on the phone. When one goes quiet (or he starts a new chat or leaves the page), the AI reads it and writes down what's worth keeping: symptoms and when, readings, what was ruled out, parts fitted with part numbers and mileage, and plans. A concluded diagnosis and each FORScan review are written down too. Those memories go into the shop assistant, workbench, job planner, forecast, briefing and FORScan analysis, and the assistant can search every past conversation, repair, diagnosis and log review. When it uses a memory it says so, with a "remembered · date" chip. He sees "Remembered for next time" under an answer when it learns something, and the Memory page shows all of it.
+Regular chatbots forget a conversation when it ends. Here, every conversation is saved. When one goes quiet (or he starts a new chat or leaves the page), the AI reads it and writes down what's worth keeping: symptoms and when, readings, what was ruled out, parts fitted with part numbers and mileage, and plans. A concluded diagnosis and each FORScan review are written down too. Those memories go into the shop assistant, workbench, job planner, forecast, briefing and FORScan analysis, and the assistant can search every past conversation, repair, diagnosis and log review. When it uses a memory it says so, with a "remembered · date" chip. He sees "Remembered for next time" under an answer when it learns something, and the Memory page shows all of it.
 
 ## Put it on your phone
 
-- **iPhone (Safari):** open the link, tap Share, then **Add to Home Screen**.
-- **Android (Chrome):** open the link, tap the ⋮ menu, then **Install app** (or Add to Home screen).
+The Garage page shows these steps until the app has its icon.
 
-It then opens full-screen like an app and works offline, except for the AI features.
+- **iPhone (Safari):** open the link, tap **Share** (tap **•••** first if it isn't in the toolbar), then **Add to Home Screen**, then **Add**. Open the app from its new icon after that.
+- **Android and computers (Chrome, Edge):** tap **Add it** on the Garage page, or use the browser menu's **Install app**.
+
+It then opens full-screen like an app and works offline, except for the AI features. An iPhone keeps an icon's storage apart from Safari's, so the setup travels with the icon and his records arrive by sync; if the setup doesn't make it across, the app asks for the link to be pasted once.
 
 ## Turn on the AI (free, with Gemini)
 
@@ -64,11 +66,24 @@ Each service keeps its own key, so switching back and forth doesn't lose either.
 
 ## Setting up Dad's phone without touching it
 
-His phone is **locked** to the car side of the app: a phone set up from the link hides the AI service, key, model, usage, gift note, garage name and the send-link card. He keeps everything about the cars, plus backup, theme, voice, the tour and the setup guide. AI errors there say to ask whoever set it up for a new link instead of pointing to settings he can't see. To show the full settings on a locked device, open the app's address with `#giver` on the end.
+His phone is **locked** to the car side of the app: a phone set up from the link hides the AI service, key, model, usage, gift note, garage name and the send-link card. He keeps everything about the cars, plus sync, backup, theme, text size, voice, the tour and the setup guide. AI errors there say to ask whoever set it up for a new link instead of pointing to settings he can't see. To show the full settings on a locked device, open the app's address with `#giver` on the end.
 
-In **Settings → Send the app to Dad** on your own computer, make one link and text it to him. Tapping it opens the garage with the AI key already saved and your name on the gift note. Then the official owner's manuals download by themselves and get read on his phone (a progress card on the Garage page; he can use the app meanwhile). The link's contents stay after the `#`, which browsers never send to GitHub, and the app clears it from the address bar once read.
+In **Settings → Send the app to Dad** on your own computer, make one link and text it to him. The same link goes on his phone and his computer. Tapping it opens the garage with the AI key already saved and your name on the gift note. Then the official owner's manuals download by themselves and get read on his phone (a progress card on the Garage page; he can use the app meanwhile). The link's contents stay after the `#`, which browsers never send to GitHub, and the app clears it from the address bar once read.
 
 The manuals are the automakers' free PDFs. Mopar lets web apps download directly; Ford doesn't, so a copy of each sits in private storage on the giver's Cloudflare account (`relay/worker.js`, Workers KV, free). The relay hands a file out only with the secret code carried in the setup link; nothing about it is public. To set it up: `cd relay`, `npx wrangler login`, create the KV namespace and put its id in `wrangler.toml`, `node upload.mjs <pdf folder>`, `npx wrangler secret put CODE`, `npx wrangler deploy`, then put the worker's address in `RELAY` in `js/catalog.js`.
+
+### Sync
+
+A link made in a browser that has the relay code also carries a random **sync code** for his garage. Every device opened with it shares that garage: cars, repairs, reminders, notes, conversations, memories, diagnoses, jobs, tools, photos, FORScan logs and manuals he uploaded. (The official manuals download on each device instead.) It is also the backup: after a lost phone or cleared browser, open the link again and everything returns.
+
+- Runs on the same Cloudflare worker, in a SQLite-backed Durable Object (free plan). Every request needs the family code and the garage's sync code; browsers are only let in from this app's address; sizes are limited.
+- The latest edit to a record wins. Deletes are remembered so nothing comes back. Edits made offline wait on the device and go out later.
+- The giver's own browser keeps its own garage and never mixes with his. Opening his link there changes nothing; use a private window to try it.
+- Links made later from the same browser open the same garage. From another browser, paste an earlier link into the send card first.
+- The AI key, theme, text size and usage counts stay on each device.
+- Whoever owns the Cloudflare account could technically read what's stored there. It isn't end-to-end encrypted.
+
+**Settings → Is it working for him?** (giver only) shows, per device: last used, whether the AI is answering, whether the free daily limit was hit, manuals ready, and recent error messages. Quoted text, links and keys are stripped from errors, and no questions, answers or records are shown. His Settings page says this is visible.
 
 ## Manuals pack
 
@@ -78,12 +93,10 @@ To make one: put the PDFs in a folder, named `<Car>-<title>.pdf` (for example `A
 
 ## Backup
 
-Everything lives on the device you're using (in the browser's storage), not in the cloud. To keep it safe, or to move it between phone and computer:
+With sync on, a current copy of the garage is always in the Cloudflare storage. Without it, everything lives only in this browser. Either way a backup file is worth having now and then:
 
 1. **Settings → Download backup** saves one `.json` file with everything, including manuals and photos.
-2. On the other device, **Settings → Restore from file**. Restoring replaces what's on that device.
-
-Do a backup now and then, and email it to yourself or put it in a cloud drive. Installing the app to the home screen also tells the browser not to clear its storage.
+2. **Settings → Restore from file** puts it back. Restoring replaces what's there, on every synced device.
 
 ## What each feature needs
 
@@ -101,7 +114,7 @@ FORScan itself runs on a Windows laptop. Export a log there (Data Log → save a
 
 ## Decisions made while building
 
-- **Hosting:** a plain static site on GitHub Pages (no build step, no server). Data never leaves the device except AI requests to the AI service picked in Settings (Google or Anthropic).
+- **Hosting:** a plain static site on GitHub Pages (no build step, no server). Data leaves the device only as AI requests to the service picked in Settings (Google or Anthropic) and, with a setup link, as sync to the giver's own Cloudflare storage.
 - **Gemini by default (free).** `js/ai.js` keeps one Anthropic-shaped interface for every feature and translates to Gemini's `streamGenerateContent` (SSE) underneath: system instructions, images as `inlineData`, tools as `functionDeclarations` with `parametersJsonSchema` (falling back to the older OpenAPI `parameters` if a model rejects it), forced structured output via `functionCallingConfig` mode `ANY`, and Gemini's **thought signatures echoed back exactly** as received (required for multi-step tool use on Gemini 3 and later). Models are discovered from the key's model list and ranked into per-tier fallback chains; a model that hits its daily free quota is skipped until midnight Pacific, short per-minute limits wait and retry. Gemini's thinking counts against the output limit, so requests leave 8k tokens of headroom.
 - **Claude API version:** requests use `anthropic-version: 2026-10-21`, the current version per Anthropic's docs (the spec mentioned 2023-06-01, which still works; the newer one is recommended). Requests send no `temperature`, which that version removed.
 - **Structured AI output** uses forced tool calls (the model must fill in a JSON schema), so spec sheets, plans and diagnoses are reliable to parse.
@@ -122,5 +135,8 @@ npm run serve       # http://localhost:4173
 
 - `js/` holds plain ES modules: `ai.js` (Gemini and Claude clients behind one interface: SSE streaming, tool loop, image blocks, model fallback, usage tracking), `db.js` (IndexedDB and backup), `forscan.js` (CSV parser, expression engine, anomaly checks), `obd.js` (ELM327 protocol, BLE/USB transports, simulator), `dsp.js` (FFT, peaks, engine orders), `vin.js`, `dtc.js`, `md.js`, and one module per screen.
 - Tests: `tests/unit` (parsers, expression engine, OBD parsing and simulator, DSP, both AI clients with a mocked `fetch`, including Gemini request translation, thought-signature echo, quota fallback and errors), and `tests/e2e` (every page at 390px and desktop in light and dark with no console errors, IndexedDB persistence across reloads, backup/restore, PDF upload/search/viewer with a generated PDF, FORScan import and tools, the OBD simulator, the sound analyzer, and every AI flow run twice, once against a mocked Anthropic API and once against a mocked Gemini API that speaks Gemini's wire format and, like the real one, rejects a tool turn whose thought signature was dropped).
+- Sync tests run the real `relay/worker.js` in Node, with `node:sqlite` standing in for the Durable Object (`tests/cloud.js`), and drive two browsers against it. Node 22.13 or later.
+- The app shell is served from the device first (`sw.js`), so **every change to an app file needs a new version**: bump `VERSION` in `sw.js` and `APP_VERSION` in `js/app.js`, and set `SHELL_HASH` to what `tests/unit/shell.test.js` prints. An update shows the second time the app is opened.
+- FORScan's CSV layout isn't documented and no genuine export was on hand, so `parseLog` is tested on every plausible variation (separators, decimal commas, ms and clock time, units rows, gaps, encodings, 450,000 rows).
 - GitHub Actions runs everything on each push (`.github/workflows/test.yml`).
 - `reference/artifact-version.html` is the original claude.ai prototype this grew from.

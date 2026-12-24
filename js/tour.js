@@ -4,6 +4,7 @@ import { S } from './db.js';
 import { $, vehicles, garageName, locked, setterName } from './core.js';
 import { esc } from './util.js';
 import * as ai from './ai.js';
+import { page } from './setup.js';
 
 const DONE = 'garage-toured';
 const steps = () => {
@@ -12,7 +13,7 @@ const steps = () => {
   return [
     { title: `Welcome to ${garageName()}`, text: `A two-minute tour of what this app does. Tap <b>Next</b> to walk through it, or skip it. It only shows this once; replay it any time from Settings or the About page.${from ? `<br><span class="mute">Set up for you by ${esc(from)}.</span>` : ''}` },
     { view: 'garage', sel: '#cars', title: 'Every car has its own page', text: `${esc(cars)} are already set up. Tap a car for its maintenance schedule, a spec sheet read out of its owner's manual (oil, capacities, tire pressures, bulbs, with page numbers), its full history and an AI forecast of what's likely to wear out next.` },
-    { view: 'garage', sel: '#memCard', title: 'It remembers', text: `Most AI chatbots forget everything when you close them. This one doesn't. Every conversation, repair, diagnosis and FORScan review is saved on this phone, and the AI writes down what matters (readings, parts, what was ruled out, what you planned). It reads those memories before every answer, so you never explain a car's story twice.` },
+    { view: 'garage', sel: '#memCard', title: 'It remembers', text: `Most AI chatbots forget everything when you close them. This one doesn't. Every conversation, repair, diagnosis and FORScan review is saved, and the AI writes down what matters (readings, parts, what was ruled out, what you planned). It reads those memories before every answer, so you never explain a car's story twice.` },
     { view: 'garage', sel: '#brief', title: 'A daily briefing', text: `Each day the AI looks over every car's schedule, history and open problems and tells you what matters this week, plus a seasonal tip.` },
     { view: 'garage', sel: '#fab', title: 'Snap anything', text: `Photograph a part, a leak, a warning light, a tire sidewall, a receipt or the VIN sticker. The AI identifies it and files it in the right place: the VIN goes on the car, a receipt becomes a log entry.` },
     { view: 'ask', sel: '#v-ask .chat', title: 'The shop assistant', text: `Ask anything, by typing or with the <b>Speak</b> button. It searches the owner's manuals and links the exact page, reads each car's history and your tool list, looks at photos, and remembers past conversations. Try "What did we decide about Zorro's idle?"` },
@@ -63,7 +64,7 @@ function place() {
 }
 function go(n) {
   i = Math.max(0, Math.min(list.length - 1, n)); const s = list[i];
-  if (s.view && location.hash.slice(1) !== s.view) location.hash = s.view;
+  if (s.view && page() !== s.view) location.hash = s.view;
   els.root.querySelector('#tourN').textContent = `${i + 1} of ${list.length}`;
   els.root.querySelector('#tourT').textContent = s.title;
   els.root.querySelector('#tourX').innerHTML = s.text;
@@ -88,7 +89,7 @@ export function end() {
   if (!els) return; els.root.hidden = true; document.body.classList.remove('touring');
   removeEventListener('keydown', onKey); removeEventListener('resize', onMove); removeEventListener('scroll', onMove, true);
   try { localStorage.setItem(DONE, '1'); } catch { }
-  if (location.hash.slice(1) !== 'garage') location.hash = 'garage';
+  if (page() !== 'garage') location.hash = 'garage';
 }
 export const isTouring = () => !!els && !els.root.hidden;
 /** First open only: show the tour (not on links that skip it, and not twice). */

@@ -58,7 +58,7 @@ test('the setup link turns on the AI, signs the note, brings the manuals code an
   // #giver shows the settings again on that device.
   await page.goto('/#giver'); await expect(page).toHaveURL(/#settings$/); await expect(page.locator('#keyIn')).toBeVisible();
   // A damaged link is harmless.
-  await page.goto('/#setup=@@@'); await page.reload();
+  await page.goto('/#setup=@@@'); await page.waitForURL(/#garage$/);
   await page.waitForFunction(() => window.__garage?.ready);
   expect(await page.evaluate(() => localStorage.getItem('garage-gemini-key'))).toBe(GEMINI_TEST_KEY);
   expect(errors).toEqual([]);

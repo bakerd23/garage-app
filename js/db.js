@@ -1,8 +1,17 @@
 // Local-first storage in IndexedDB. Small collections are mirrored in memory (S) for fast rendering;
 // large data (manual page text, PDFs, photos, full logs) is read on demand.
 import { uid, blobToBase64, base64ToBlob } from './util.js';
+import { OFFICIAL } from './catalog.js';
 
-const NAME = 'garage', VERSION = 2;
+const VERSION = 3;
+/** The code his devices share (from the setup link). Empty means this browser's garage isn't synced. */
+export const syncCode = () => { try { return localStorage.getItem('garage-sync') || ''; } catch { return ''; } };
+/** Each synced garage gets a database of its own, so joining one never mixes with (or erases) what this browser already had. */
+export function dbName(code = syncCode()) {
+  if (!code) return 'garage';
+  let a = 0x811c9dc5, b = 5381; for (const c of code) { a = Math.imul(a ^ c.charCodeAt(0), 16777619); b = Math.imul(b, 33) ^ c.charCodeAt(0); }
+  return 'garage-' + (a >>> 0).toString(36) + (b >>> 0).toString(36);
+}
 export const STORES = ['vehicles', 'services', 'reminders', 'manuals', 'tools', 'logs', 'sessions', 'specs', 'settings', 'pages', 'blobs', 'logdata', 'meta', 'chats', 'notes'];
 export const MIRRORED = ['vehicles', 'services', 'reminders', 'manuals', 'tools', 'logs', 'sessions', 'specs', 'chats', 'notes'];
 export const S = { vehicles: [], services: [], reminders: [], manuals: [], tools: [], logs: [], sessions: [], specs: [], chats: [], notes: [], settings: {}, ready: false };
@@ -10,21 +19,48 @@ export const S = { vehicles: [], services: [], reminders: [], manuals: [], tools
 let dbp = null;
 export function openDb() {
   return dbp ??= new Promise((res, rej) => {
-    const r = indexedDB.open(NAME, VERSION);
+    const r = indexedDB.open(dbName(), VERSION);
     r.onupgradeneeded = () => {
       const d = r.result;
       for (const s of STORES) if (!d.objectStoreNames.contains(s)) {
         const os = d.createObjectStore(s, { keyPath: 'id' });
         if (s === 'pages') os.createIndex('manualId', 'manualId');
       }
+      // Sync's own bookkeeping: changes waiting to be sent, and how far this device has read. Not part of a backup.
+      for (const s of ['outbox', 'syncmeta']) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
     };
-    r.onsuccess = () => res(r.result);
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };
     r.onerror = () => rej(r.error);
     r.onblocked = () => rej(Error('The database is open in another tab. Close other tabs of this app and reload.'));
   });
 }
 const tx = async (store, mode = 'readonly') => (await openDb()).transaction(store, mode).objectStore(store);
 const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+
+/* ---------- what sync carries ---------- */
+export const SYNCED = ['vehicles', 'services', 'reminders', 'tools', 'logs', 'sessions', 'specs', 'chats', 'notes', 'manuals', 'settings', 'blobs', 'logdata'];
+/** Kept as pieces on the server rather than as one record. */
+export const FILES = ['blobs', 'logdata'];
+const OFFICIAL_URLS = new Set(OFFICIAL.map(e => e.url));
+/** The official manuals download on each device by themselves, so they (and their PDFs) don't go through sync. */
+export const isOfficial = m => !!m?.src && OFFICIAL_URLS.has(m.src);
+const LOCAL_SETTINGS = ['autoManuals', 'seedRev', 'seeded'];
+export const sharedSettings = s => Object.fromEntries(Object.entries(s || {}).filter(([k]) => !LOCAL_SETTINGS.includes(k)));
+let clock = 0, skew = 0, queued = () => { };
+/** Time for a change: this device's clock corrected by the server's, and always later than any change seen so far. */
+export const stamp = () => clock = Math.max(Math.round(Date.now() + skew), clock + 1);
+export function setClock({ seen = 0, serverNow = 0 }) { if (serverNow) skew = serverNow - Date.now(); if (seen > clock) clock = seen; }
+export const onQueued = f => { queued = f; };
+
+/** Writes (or with obj null, deletes) one row and, in the same transaction, notes the change for sync. */
+async function write(store, id, obj, track, t) {
+  track = track && !!syncCode() && SYNCED.includes(store);
+  const x = (await openDb()).transaction(track ? [store, 'outbox'] : store, 'readwrite');
+  obj ? x.objectStore(store).put(obj) : x.objectStore(store).delete(id);
+  if (track) x.objectStore('outbox').put({ id: store + '/' + id, s: store, k: id, t: t || stamp(), ...(obj ? {} : { del: 1 }) });
+  await new Promise((res, rej) => { x.oncomplete = res; x.onerror = x.onabort = () => rej(x.error || Error('Could not save')); });
+  if (track) queued();
+}
 
 const listeners = new Set();
 export const onChange = f => listeners.add(f);
@@ -33,21 +69,23 @@ function changed(store) { if (!pend) pend = requestAnimationFrame(() => { pend =
 
 export async function all(store) { return req((await tx(store)).getAll()); }
 export async function get(store, id) { return req((await tx(store)).get(id)); }
-export async function put(store, obj) {
+/** Saves a record. t is only for seed data: a fixed early time, so any real edit on another device beats it. */
+export async function put(store, obj, { t } = {}) {
   if (!obj.id) obj.id = uid();
   const o = JSON.parse(JSON.stringify(obj)); // plain data only
-  await req((await tx(store, 'readwrite')).put(o));
+  const track = store === 'manuals' ? !isOfficial(o) : store === 'settings' ? o.id === 'main' && JSON.stringify(sharedSettings(o)) !== JSON.stringify(sharedSettings(S.settings)) : true;
+  await write(store, o.id, o, track, t);
   if (MIRRORED.includes(store)) { const a = S[store], i = a.findIndex(x => x.id === o.id); i >= 0 ? a[i] = o : a.push(o); }
   if (store === 'settings' && o.id === 'main') S.settings = o;
   changed(store); return o;
 }
 export async function update(store, id, patch) { const cur = (await get(store, id)) || { id }; return put(store, { ...cur, ...patch, id }); }
 export async function del(store, id) {
-  await req((await tx(store, 'readwrite')).delete(id));
+  await write(store, id, null, store !== 'manuals' || !isOfficial(S.manuals.find(m => m.id === id)));
   if (MIRRORED.includes(store)) S[store] = S[store].filter(x => x.id !== id);
   changed(store);
 }
-export async function putRaw(store, obj) { await req((await tx(store, 'readwrite')).put(obj)); }
+export async function putRaw(store, obj, { local = false } = {}) { await write(store, obj.id, obj, !local); }
 export async function pagesFor(manualId) {
   const os = await tx('pages'); const rows = await req(os.index('manualId').getAll(manualId));
   const out = []; for (const r of rows) out[r.page - 1] = r.text; return out;
@@ -65,13 +103,78 @@ export async function delPages(manualId) {
 
 /* blobs (PDFs, photos, audio) */
 const urlCache = new Map();
-export async function putBlob(blob, name = '') { const id = 'b' + uid(); await putRaw('blobs', { id, blob, type: blob.type, name, size: blob.size }); return id; }
+/** local: this device can fetch the file again by itself (an official manual), so sync leaves it alone. */
+export async function putBlob(blob, name = '', { local = false } = {}) { const id = 'b' + uid(); await putRaw('blobs', { id, blob, type: blob.type, name, size: blob.size, ...(local ? { local: 1 } : {}) }, { local }); return id; }
 export async function getBlob(id) { return (await get('blobs', id))?.blob || null; }
 export async function blobUrl(id) {
   if (!id) return ''; if (urlCache.has(id)) return urlCache.get(id);
   const b = await getBlob(id); if (!b) return ''; const u = URL.createObjectURL(b); urlCache.set(id, u); return u;
 }
-export async function delBlob(id) { if (!id) return; urlCache.delete(id); await req((await tx('blobs', 'readwrite')).delete(id)); }
+export async function delBlob(id) { if (!id) return; urlCache.delete(id); const b = await get('blobs', id); await write('blobs', id, null, !!b && !b.local); }
+
+/* ---------- sync's side of the database (js/sync.js) ---------- */
+export const outbox = () => all('outbox');
+export const syncMeta = async () => (await get('syncmeta', 'main')) || { id: 'main', cursor: 0, dev: uid() + uid(), need: [], seen: 0 };
+export const saveSyncMeta = async m => req((await tx('syncmeta', 'readwrite')).put(m));
+/** Drops sent changes from the outbox, except any that changed again while they were on the way. */
+export async function sent(list) {
+  const x = (await openDb()).transaction('outbox', 'readwrite'), os = x.objectStore('outbox');
+  for (const o of list) { const r = os.get(o.id); r.onsuccess = () => { if (r.result?.t === o.t) os.delete(o.id); }; }
+  await new Promise((res, rej) => { x.oncomplete = res; x.onerror = () => rej(x.error); });
+}
+/** Puts everything here into the outbox (first join, restore from backup, or the server lost its copy). */
+export async function queueAll(t = 0, gone = []) {
+  const rows = [];
+  for (const s of SYNCED) for (const r of await all(s)) {
+    if (s === 'settings' ? r.id !== 'main' : s === 'manuals' ? isOfficial(r) : s === 'blobs' ? r.local : false) continue;
+    rows.push({ s, k: r.id });
+  }
+  const x = (await openDb()).transaction('outbox', 'readwrite'), os = x.objectStore('outbox');
+  for (const r of rows) os.put({ id: r.s + '/' + r.k, ...r, t: t || stamp() });
+  const here = new Set(rows.map(r => r.s + '/' + r.k));
+  for (const g of gone) if (!here.has(g.s + '/' + g.k)) os.put({ id: g.s + '/' + g.k, ...g, t: t || stamp(), del: 1 });
+  await new Promise((res, rej) => { x.oncomplete = res; x.onerror = () => rej(x.error); });
+  queued();
+}
+/**
+ * Applies changes from the other device, and moves the cursor in the same transaction, so a change is never half
+ * taken. An edit made here that hasn't been sent yet wins if it is newer. Files are only listed in meta.need.
+ */
+export async function applyRemote(changes, meta) {
+  const d = await openDb(), x = d.transaction([...SYNCED, 'outbox', 'syncmeta', 'pages'], 'readwrite'), out = x.objectStore('outbox'), touched = [];
+  const need = new Map((meta.need || []).map(n => [n.s + '/' + n.k, n]));
+  for (const c of changes) {
+    if (!SYNCED.includes(c.s)) continue;
+    const key = c.s + '/' + c.k, r = out.get(key);
+    r.onsuccess = () => {
+      if (r.result && r.result.t >= c.t) return;
+      if (r.result) out.delete(key);
+      const os = x.objectStore(c.s);
+      if (FILES.includes(c.s)) {
+        if (c.d) { const g = os.getKey(c.k); g.onsuccess = () => { if (g.result === undefined) need.set(key, { s: c.s, k: c.k, ...c.d }); }; }
+        else { need.delete(key); os.delete(c.k); urlCache.delete(c.k); }
+        return;
+      }
+      touched.push(c);
+      if (c.s === 'settings') { const g = os.get('main'); g.onsuccess = () => { c.d = { ...Object.fromEntries(LOCAL_SETTINGS.filter(k => g.result?.[k] !== undefined).map(k => [k, g.result[k]])), ...sharedSettings(c.d), id: 'main' }; os.put(c.d); }; }
+      else if (c.d) os.put(c.d);
+      else { os.delete(c.k); if (c.s === 'manuals') { const g = x.objectStore('pages').index('manualId').getAllKeys(c.k); g.onsuccess = () => g.result.forEach(k => x.objectStore('pages').delete(k)); } }
+    };
+    if ((c.t || 0) > meta.seen) meta.seen = c.t;
+  }
+  // Runs after every read above has queued its writes.
+  out.count().onsuccess = () => { out.count().onsuccess = () => { meta.need = [...need.values()]; x.objectStore('syncmeta').put(meta); }; };
+  await new Promise((res, rej) => { x.oncomplete = res; x.onerror = x.onabort = () => rej(x.error || Error('Could not save')); });
+  for (const c of touched) {
+    if (c.s === 'settings') { S.settings = c.d; continue; }
+    const a = S[c.s], i = a.findIndex(o => o.id === c.k);
+    if (!c.d) { if (i >= 0) a.splice(i, 1); } else if (i >= 0) a[i] = c.d; else a.push(c.d);
+  }
+  setClock({ seen: meta.seen });
+  if (touched.length) changed('*');
+  return touched.length;
+}
+export const refresh = () => changed('*');
 
 /** Load mirrored collections and settings into memory. */
 export async function load() {
@@ -157,14 +260,18 @@ export async function importBackup(text) {
   let data; try { data = JSON.parse(text); } catch { throw Error('That file is not a garage backup (it is not valid JSON).'); }
   if (isPack(data)) return { pack: await importPack(data) };
   if (data?.app !== 'garage' || !data.stores) throw Error('That file is not a garage backup.');
+  // In a synced garage the restore has to reach the other device too, including what the backup doesn't have.
+  const before = []; if (syncCode()) for (const s of SYNCED) if (s !== 'settings') for (const r of await all(s)) if (!(s === 'manuals' ? isOfficial(r) : r.local)) before.push({ s, k: r.id });
   await wipe();
   const d = await openDb();
   for (const [s, rows] of Object.entries(data.stores)) {
     if (!STORES.includes(s) || !Array.isArray(rows)) continue;
     await new Promise((res, rej) => { const t = d.transaction(s, 'readwrite'); const os = t.objectStore(s); rows.forEach(r => os.put(r)); t.oncomplete = res; t.onerror = () => rej(t.error); });
   }
-  for (const b of data.blobs || []) await putRaw('blobs', { id: b.id, type: b.type, name: b.name, blob: base64ToBlob(b.data, b.type), size: 0 });
+  const localBlobs = new Set((data.stores.manuals || []).filter(isOfficial).map(m => m.blobId));
+  for (const b of data.blobs || []) { const blob = base64ToBlob(b.data, b.type), local = localBlobs.has(b.id); await putRaw('blobs', { id: b.id, type: b.type, name: b.name, blob, size: blob.size, ...(local ? { local: 1 } : {}) }, { local: true }); }
   await load();
+  if (syncCode()) await queueAll(0, before);
   return { vehicles: S.vehicles.length, services: S.services.length, manuals: S.manuals.length, blobs: (data.blobs || []).length };
 }
 

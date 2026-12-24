@@ -6,3 +6,5 @@ playwright-report/
 relay/.dev.vars
 relay/.wrangler/
 relay/.code
+relay/.sync
+relay/giver-link.html

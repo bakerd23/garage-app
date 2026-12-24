@@ -60,10 +60,18 @@ async function upload(e) {
 }
 
 /** Saves a PDF as a manual for a car and reads every page into the search index, on this device. */
-export async function addManual(blob, { vehicleId, title, fileName = '', src = '' }, progress = () => { }) {
-  const blobId = await db.putBlob(blob, fileName || title + '.pdf'), id = uid();
+export async function addManual(blob, { vehicleId, title, fileName = '', src = '', id = uid() }, progress = () => { }) {
+  const blobId = await db.putBlob(blob, fileName || title + '.pdf', { local: db.isOfficial({ src }) });
   await db.put('manuals', { id, vehicleId, title, blobId, size: blob.size, created: Date.now(), pages: 0, indexed: false, ...(src ? { src } : {}) });
   progress(0, 'Opening the PDF…');
+  try {
+    const { n, texts } = await readPages(blob, progress);
+    await db.putPages(id, texts); pageCache.delete(id);
+    await db.update('manuals', id, { pages: n, indexed: true });
+    return { id, pages: n, empty: texts.filter(t => t.length < 20).length };
+  } catch (err) { await db.del('manuals', id).catch(() => { }); await db.delBlob(blobId).catch(() => { }); throw err; }
+}
+async function readPages(blob, progress) {
   const L = await loadPdf(); const pdf = await L.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
   try {
     const n = pdf.numPages, texts = [];
@@ -73,11 +81,13 @@ export async function addManual(blob, { vehicleId, title, fileName = '', src = '
       texts.push(s.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim().slice(0, 8000)); pg.cleanup();
       if (p % 5 === 0 || p === n) progress(p / n, `Reading page ${p} of ${n}…`);
     }
-    await db.putPages(id, texts); pageCache.delete(id);
-    await db.update('manuals', id, { pages: n, indexed: true });
-    return { id, pages: n, empty: texts.filter(t => t.length < 20).length };
-  } catch (err) { await db.del('manuals', id).catch(() => { }); await db.delBlob(blobId).catch(() => { }); throw err; }
-  finally { pdf.destroy(); }
+    return { n, texts };
+  } finally { pdf.destroy(); }
+}
+/** A manual he uploaded on his other device has arrived here: read its pages so it can be searched on this one too. */
+export async function readArrived(blobId) {
+  const m = S.manuals.find(m => m.blobId === blobId), blob = m && await db.getBlob(blobId); if (!blob || (await db.pagesFor(m.id)).length) return;
+  const { texts } = await readPages(blob, () => { }); await db.putPages(m.id, texts); pageCache.delete(m.id);
 }
 
 /* ---------- official manuals, fetched on the phone the first time the app opens ---------- */
@@ -93,18 +103,23 @@ export function missingOfficial() {
     && !S.manuals.some(m => m.src === e.url || (m.vehicleId === v.id && m.title.toLowerCase() === e.title.toLowerCase())));
 }
 
+/** The same id on every device, so a page link or spec sheet made on one opens the right manual on the other. */
+const officialId = (e, v) => S.manuals.some(m => m.id === 'om-' + v.id) ? uid() : 'om-' + v.id;
+
 /** Downloads and reads each missing official manual, one at a time. Failures are tried again next time the app opens. */
 export async function autoManuals({ fetcher = fetch } = {}) {
   if (AUTO.running) return AUTO;
-  const todo = missingOfficial(); if (!todo.length) return AUTO;
+  // One the app was closed on half way through reading: start it over, or it would stay unsearchable for good.
+  for (const m of S.manuals.filter(m => db.isOfficial(m) && !m.indexed)) { await db.delPages(m.id); await db.delBlob(m.blobId); await db.del('manuals', m.id); }
+  const todo = missingOfficial(); if (!todo.length || ai.offline()) return AUTO;
   Object.assign(AUTO, { running: true, done: 0, total: todo.length, now: '', failed: [], finished: false }); autoTell();
   for (const { e, v } of todo) {
     AUTO.now = `Downloading ${e.title} (${e.mb} MB)…`; autoTell();
     try {
-      const r = await fetcher(fetchUrl(e));
+      const r = await fetcher(fetchUrl(e), { signal: AbortSignal.timeout?.(180e3) }); // a dead connection shouldn't stall the rest
       if (!r.ok) throw Error('the server answered ' + r.status);
       const blob = new Blob([await r.arrayBuffer()], { type: 'application/pdf' });
-      await addManual(blob, { vehicleId: v.id, title: e.title, fileName: e.url.split('/').pop(), src: e.url }, (p, t) => { AUTO.now = `${e.title}: ${t}`; autoTell(); });
+      await addManual(blob, { vehicleId: v.id, title: e.title, fileName: e.url.split('/').pop(), src: e.url, id: officialId(e, v) }, (p, t) => { AUTO.now = `${e.title}: ${t}`; autoTell(); });
       await db.put('settings', { ...S.settings, id: 'main', autoManuals: [...new Set([...(S.settings.autoManuals || []), e.url])] });
       AUTO.done++;
     } catch (err) { console.warn('manual', e.title, err); AUTO.failed.push(e.title); }
@@ -187,7 +202,7 @@ export async function openManual(id, page = 1) {
   MV.m = m; MV.page = page; $('#mvTitle').textContent = m.title; $('#mvEmpty').hidden = true; $('#mvHits').innerHTML = '';
   try {
     const L = await loadPdf();
-    if (MV.loaded !== id) { $('#mvOf').textContent = 'loading…'; MV.pdf?.destroy(); const b = await db.getBlob(m.blobId); if (!b) throw Error('missing'); MV.pdf = await L.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise; MV.loaded = id; }
+    if (MV.loaded !== id) { $('#mvOf').textContent = 'loading…'; MV.pdf?.destroy(); const b = await db.getBlob(m.blobId); if (!b) throw Error(db.syncCode() ? 'it is still on its way from your other device' : 'missing'); MV.pdf = await L.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise; MV.loaded = id; }
     await drawPage();
   } catch (err) { $('#mvEmpty').hidden = false; $('#mvEmpty').textContent = 'The PDF could not be opened (' + (err.message || 'error') + ').'; }
 }

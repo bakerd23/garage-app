@@ -9,6 +9,7 @@ import { describeDtc } from './dtc.js';
 import { $, toast, veh, vehicles, garageName, historyFor, maintenanceFor, ownedTools, vehLine, specsText, needKey, canSpeak, speak, stopSpeaking } from './core.js';
 import { searchManuals } from './manuals.js';
 import * as memory from './memory.js';
+import { page } from './setup.js';
 
 let chat = [], api = [], ctl = null, chatId = null, learnT = null, learning = null;
 const LEARN_AFTER = 30e3; // read a conversation for memories once it has been quiet this long
@@ -104,7 +105,7 @@ function render(lastOnly) {
     const past = memory.chatsFor(null)[0];
     const sg = [`${a} has a check engine light with P0171. Walk me through it.`, `What oil does ${b} take, and how much?`, `Plan a front brake job on ${c}: parts, tools, torque specs.`, `What have we worked on with ${n(4) || c} so far?`, `Remember that ${n(3) || 'the Jeep'} has a 2-inch lift from the previous owner.`];
     box.innerHTML = `<h2>What are we working on?</h2><p class="mute">Ask about a symptom, a trouble code or a job, or add a photo of a part, a leak or a warning light. It searches your manuals, reads your service history and checks your tool list.</p>
-      <div class="memnote"><b>🧠 It remembers.</b> Every conversation is saved on this phone. Afterwards it writes down what matters (readings, parts, what was ruled out, what you planned), and it reads those memories before every answer. Ask "what did we decide about…" any time.${past ? ` <button type="button" class="ghost small" data-resume="${esc(past.id)}">Continue “${esc(past.title)}”</button>` : ''}</div>
+      <div class="memnote"><b>🧠 It remembers.</b> Every conversation is saved. Afterwards it writes down what matters (readings, parts, what was ruled out, what you planned), and it reads those memories before every answer. Ask "what did we decide about…" any time.${past ? ` <button type="button" class="ghost small" data-resume="${esc(past.id)}">Continue “${esc(past.title)}”</button>` : ''}</div>
       <div class="sugg">${sg.map(s => `<button type="button" data-sg="${esc(s)}">${esc(s)}</button>`).join('')}</div>`; return;
   }
   const one = m => m.role === 'user' ? `<div class="msg u">${esc(m.text).replace(/\n/g, '<br>')}${(m.img || []).map(u => `<img src="${esc(u)}" alt="Attached photo">`).join('')}</div>`
@@ -148,7 +149,7 @@ export async function openChat(id) {
   if (chatId && chatId !== id) learnNow();
   ctl?.abort(); stopSpeaking();
   chatId = c.id; chat = c.msgs.map(m => ({ ...m })); api = recent(c.msgs.map(m => ({ role: m.role, content: m.text })), 24);
-  if (location.hash !== '#ask') location.hash = 'ask';
+  if (page() !== 'ask') location.hash = 'ask';
   setTimeout(() => { $('#askV').value = c.vehicleId || ''; render(); }, 0);
 }
 function newChat() { if (chatId) learnNow(); ctl?.abort(); chat = []; api = []; chatId = null; stopSpeaking(); render(); }

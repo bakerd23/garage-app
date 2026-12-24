@@ -2,43 +2,102 @@
 // Pure module (no DOM) so it runs in Node tests.
 import { lb, r3 } from './util.js';
 
-/** Parse a FORScan data-log CSV (comma, semicolon or tab; seconds or ms time). */
+/** The text of a log file: UTF-8, UTF-16 or (older Windows programs) Windows-1252, where a plain read would garble "°C". */
+export function decodeLog(buf) {
+  const b = new Uint8Array(buf);
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b);
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b);
+  if (b.length > 3 && b[1] === 0 && b[3] === 0) return new TextDecoder('utf-16le').decode(b);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return new TextDecoder('windows-1252').decode(b); }
+}
+function splitter(d) {
+  return l => {
+    if (!l.includes('"')) return l.split(d).map(s => s.trim());
+    const out = []; let cur = '', q = false;
+    for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++; } else q = !q; } else if (c === d && !q) { out.push(cur.trim()); cur = ''; } else cur += c; }
+    out.push(cur.trim()); return out;
+  };
+}
+const NUM = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+/** A cell as a number: "12.5", "12,5", "1,234.5", "1.234,5" or "1 234,5"; NaN if it isn't one. */
+function cell(s) {
+  if (!s) return NaN;
+  if (NUM.test(s)) return +s;
+  s = s.replace(/[\s\u00a0\u202f]/g, '');
+  const c = s.lastIndexOf(','), p = s.lastIndexOf('.');
+  if (c > p) s = s.replace(/\./g, '').replace(',', '.'); else if (c >= 0) s = s.replace(/,/g, '');
+  return NUM.test(s) ? +s : NaN;
+}
+/** A time cell in seconds or ms: a number, 1:02:03.5 (seconds), or a date and time. clock is true for the last two. */
+function timeCell(s) {
+  const n = cell(s); if (isFinite(n)) return { v: n, clock: false };
+  const m = /^(?:(\d{1,4})[-/.](\d{1,2})[-/.](\d{1,4})[ T])?(\d{1,3}):(\d{2})(?::(\d{2})(?:[.,:](\d{1,6}))?)?$/.exec(s || ''); if (!m) return { v: NaN, clock: false };
+  const day = m[1] ? +(m[1].length > 2 ? m[3] : m[2]) : 0, frac = m[7] ? +('.' + m[7]) : 0;
+  return { v: m[6] == null ? +m[4] * 60 + +m[5] : day * 86400 + +m[4] * 3600 + +m[5] * 60 + +m[6] + frac, clock: true };
+}
+const UNIT = /^(m?s|sec|msec|rpm|1\/min|r\/min|%|°?[cf]|deg ?[cf]?|°|m?v|m?a|g\/s|kg\/h|lb\/min|mph|km\/?h|kph|psi|k?pa|bar|m?bar|in ?hg|hz|ohm|nm|lb-?ft|ft-?lb|l|gal|mi|km|count|-|on\/off|yes\/no|λ|mm|in)?$/i;
+const ON = /^(on|yes|true|open|active|closed loop|cl)$/i, OFF = /^(off|no|false|closed|inactive|open loop|ol)$/i, BLANK = /^(-+|n\/?a|nan|null|---|\?|no data)$/i;
+
+/**
+ * Parse a FORScan data-log CSV. Handles comma, semicolon or tab; decimal points or commas; seconds, ms or clock time;
+ * lines above the header; units in the column name or on a line of their own; cells left empty because that PID
+ * wasn't read in that sample (the last reading carries forward); and on/off style columns (as 1 and 0).
+ */
 export function parseLog(text, name = 'Log') {
-  const lines = String(text).split(/\r?\n/).filter(l => l.trim());
-  const cnt = c => lines.slice(0, 30).reduce((a, l) => a + l.split(c).length - 1, 0);
-  const d = [';', ',', '\t'].sort((a, b) => cnt(b) - cnt(a))[0];
-  const split = l => l.split(d).map(s => s.trim().replace(/^"|"$/g, ''));
-  const toN = s => s === '' || s == null ? NaN : +(d === ';' ? String(s).replace(',', '.') : s);
-  const isNum = s => isFinite(toN(s));
-  let h = -1;
-  for (let i = 0; i < Math.min(lines.length - 1, 60); i++) {
-    const f = split(lines[i]);
-    if (f.length >= 2 && f.filter(isNum).length < f.length / 2) {
-      const g = split(lines[i + 1]);
-      if (g.filter(isNum).length >= Math.max(2, g.length / 3)) { h = i; break; }
-    }
+  const lines = String(text).replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).filter(l => /[^\s,;"]/.test(l) && !/^sep=.$/i.test(l));
+  const isTime = f => isFinite(timeCell(f[0]).v);
+  // The separator is the one that splits the rows into the most columns consistently. Commas come last, because with
+  // semicolons or tabs they may only be decimal commas.
+  let d = ',', split = splitter(','), best = null;
+  const mid = lines.slice(Math.min(3, lines.length >> 1), 60);
+  for (const x of [';', '\t', ',']) { const n = mid.filter(l => l.includes(x)).length; if (mid.length && n >= mid.length * .8) { best = x; break; } }
+  if (best) { d = best; split = splitter(d); }
+  // The first data row starts with a time, and so does the one after it.
+  let r0 = -1, h = -1;
+  for (let i = 1; i < Math.min(lines.length, 200); i++) {
+    const f = split(lines[i]), g = lines[i + 1] && split(lines[i + 1]);
+    if (f.length >= 2 && isTime(f) && (!g || (g.length >= 2 && isTime(g)))) { r0 = i; h = i - 1; break; }
   }
+  if (h >= 0) { const f = split(lines[h]); if (f.length < 2 || f.filter(c => isFinite(cell(c))).length >= f.length / 2) h = -1; }
   if (h < 0) throw Error('No header row found. Is this a FORScan CSV export?');
-  const hdr = split(lines[h]);
-  const cols = hdr.map(x => { const m = /^(.*?)\s*[([]([^)\]]*)[)\]]\s*$/.exec(x); return { name: ((m ? m[1] : x) || 'Column').trim(), unit: m ? m[2].trim() : '' }; });
-  let ti = hdr.findIndex(x => /time/i.test(x)); if (ti < 0) ti = 0;
-  const t = [], vals = cols.map(() => []);
-  for (let i = h + 1; i < lines.length; i++) {
-    const r = split(lines[i]); const tv = toN(r[ti]); if (!isFinite(tv)) continue;
-    t.push(tv); for (let j = 0; j < cols.length; j++) if (j !== ti) vals[j].push(toN(r[j]));
+  let hdr = split(lines[h]), units = null;
+  if (h > 0 && hdr.every(c => UNIT.test(c.replace(/^[([]|[)\]]$/g, '')))) { const up = split(lines[h - 1]); if (up.length === hdr.length && up.some(c => c && !UNIT.test(c))) { units = hdr.map(c => c.replace(/^[([]|[)\]]$/g, '')); hdr = up; } }
+  while (hdr.length > 2 && !hdr[hdr.length - 1]) hdr.pop();
+  const cols = hdr.map((x, i) => { const m = /^(.*?)\s*[([]([^)\]]*)[)\]]\s*$/.exec(x) || /^(.+?),\s*([^,]{1,8})$/.exec(x); return { name: ((m ? m[1] : x) || 'Column').trim(), unit: units?.[i] || (m ? m[2].trim() : '') }; });
+  let ti = hdr.findIndex(x => /^"?(time|timestamp|elapsed)/i.test(x)); if (ti < 0) ti = hdr.findIndex(x => /time/i.test(x)); if (ti < 0) ti = 0;
+  // Commas used both between columns and inside numbers: every row has exactly twice as many pieces as the header.
+  const n = cols.length, twice = d === ',' && lines.slice(r0, r0 + 20).every(l => split(l).length === 2 * n);
+  const t = [], raw = cols.map(() => []); let clock = false, wide = 0;
+  for (let i = r0; i < lines.length; i++) {
+    let r = split(lines[i]); if (twice && r.length === 2 * n) r = cols.map((_, k) => r[2 * k] + '.' + r[2 * k + 1]);
+    const tv = timeCell(r[ti]); if (!isFinite(tv.v)) continue; clock ||= tv.clock;
+    if (r.length > n && r.slice(n).some(Boolean)) wide++;
+    t.push(tv.v); for (let j = 0; j < n; j++) if (j !== ti) raw[j].push(r[j] ?? '');
   }
   if (t.length < 2) throw Error('The file has fewer than two data rows.');
-  const dts = []; for (let i = 1; i < Math.min(t.length, 500); i++) dts.push(t[i] - t[i - 1]); dts.sort((a, b) => a - b);
-  const ms = /^ms$|msec/i.test(cols[ti].unit) || /\(ms\)/i.test(hdr[ti]) || dts[dts.length >> 1] >= 20;
-  const t0 = t[0], ts = t.map(x => (x - t0) / (ms ? 1000 : 1));
+  if (wide > t.length / 2) throw Error('The rows have more columns than the header. If the numbers use decimal commas, set FORScan to separate columns with semicolons and export again.');
+  const dts = []; for (let i = 1; i < Math.min(t.length, 2000); i++) if (t[i] > t[i - 1]) dts.push(t[i] - t[i - 1]); dts.sort((a, b) => a - b);
+  const step = dts[dts.length >> 1] || 1, unit = cols[ti].unit;
+  const ms = !clock && (/^m(illi)?s(ec)?/i.test(unit) || /\bms\b|msec|millis/i.test(hdr[ti]) || (!/^s(ec|econds?)?$/i.test(unit) && step >= 20));
+  // Time always runs forward: a restart (or midnight) continues from where the log was.
+  let off = 0; const ts = new Array(t.length); for (let i = 0; i < t.length; i++) { if (i && t[i] < t[i - 1]) off += t[i - 1] - t[i] + step; ts[i] = (t[i] + off - t[0]) / (ms ? 1000 : 1); }
   const ch = [], seen = {};
   cols.forEach((c, j) => {
-    if (j === ti) return; const v = vals[j]; let last = NaN, any = false;
-    for (let i = 0; i < v.length; i++) { if (isFinite(v[i])) { last = v[i]; any = true; } else v[i] = last; }
+    if (j === ti) return; const w = raw[j], v = new Array(w.length); let num = 0, word = 0;
+    for (let i = 0; i < w.length; i++) { v[i] = cell(w[i]); if (isFinite(v[i])) num++; else if (w[i] && !BLANK.test(w[i])) word++; }
+    if (word > num) { // on/off or a named state
+      const names = [...new Set(w.filter(x => x && !BLANK.test(x)))]; if (names.length > 12) return;
+      const sw = names.every(x => ON.test(x) || OFF.test(x)) && (names.some(x => ON.test(x)) !== names.some(x => OFF.test(x)) || names.length === 2), order = names.sort();
+      for (let i = 0; i < w.length; i++) v[i] = !w[i] || BLANK.test(w[i]) ? NaN : sw ? (ON.test(w[i]) ? 1 : 0) : order.indexOf(w[i]);
+      c.unit = sw ? names.map(x => (ON.test(x) ? 1 : 0) + '=' + x).sort().join(' ') : order.map((x, k) => k + '=' + x).join(' '); num = word;
+    }
+    if (!num) return;
+    let last = NaN; for (let i = 0; i < v.length; i++) { if (isFinite(v[i])) last = v[i]; else v[i] = last; }
     // back-fill leading gaps with first value
-    const first = v.findIndex(isFinite); if (first > 0) for (let i = 0; i < first; i++) v[i] = v[first];
-    if (any) { let nm = c.name; if (seen[nm]) nm += ' ' + (++seen[nm]); else seen[nm] = 1; ch.push({ name: nm, unit: c.unit, v }); }
+    const first = v.findIndex(isFinite); for (let i = 0; i < first; i++) v[i] = v[first];
+    let nm = c.name; if (seen[nm]) nm += ' ' + (++seen[nm]); else seen[nm] = 1; ch.push({ name: nm, unit: c.unit, v });
   });
+  if (!ch.length) throw Error('The file has times but no readings.');
   return { name, t: ts, ch, der: [] };
 }
 
@@ -104,7 +163,7 @@ export function summarize(L, NB = 48, maxCh = 24) {
     // Averages hide activity (a switching O2 sensor averages to the same 0.45 V as a dead one), so add the spread and, for O2 sensors, the switching rate.
     let sd = 0, k = 0; for (const x of c.v) if (isFinite(x)) { sd += (x - s.avg) ** 2; k++; } sd = k ? Math.sqrt(sd / k) : 0;
     let extra = '';
-    if (/o2|ho2s/i.test(c.name) && /^v/i.test(c.unit || 'V') && s.mx < 1.5) { let cr = 0; for (let i = 1; i < c.v.length; i++) if ((c.v[i - 1] - .45) * (c.v[i] - .45) < 0) cr++; extra = ` switches ${(cr / Math.max(1, T)).toFixed(2)}/s across 0.45 V`; }
+    if (/o2|ho2s/i.test(c.name) && /^m?v/i.test(c.unit || 'V') && s.mx < 1.5 * o2Mid(c) / .45) { const mid = o2Mid(c); let cr = 0; for (let i = 1; i < c.v.length; i++) if ((c.v[i - 1] - mid) * (c.v[i] - mid) < 0) cr++; extra = ` switches ${(cr / Math.max(1, T)).toFixed(2)}/s across 0.45 V`; }
     return `${c.name} [${c.unit || '?'}] min ${r3(s.mn)} max ${r3(s.mx)} avg ${r3(s.avg)} sd ${r3(sd)}${extra} | ${b.join(',')}`;
   }).join('\n');
 }
@@ -116,14 +175,16 @@ export function summarize(L, NB = 48, maxCh = 24) {
 const ST = /stft|shrtft|short.?term.*trim/i, LT = /ltft|longft|long.?term.*trim/i;
 const bankN = (n, name) => new RegExp(`b(ank)?\\s*${n}(?!\\d)|(stft|shrtft|ltft|longft)\\s*${n}(?!\\d)`, 'i').test(name);
 const ROLE = {
-  rpm: n => /\brpm\b|engine speed/i.test(n), speed: n => /vehicle speed|\bvss\b|\bspeed\b/i.test(n), ect: n => /coolant|\bect\b/i.test(n),
+  rpm: n => /\brpm\b|engine speed/i.test(n), speed: n => /vehicle speed|\bvss\b|\bspeed\b/i.test(n), ect: n => /coolant|\bect\b|\bcht\b|cylinder head temp/i.test(n),
   stft1: n => ST.test(n) && (bankN(1, n) || !bankN(2, n)), ltft1: n => LT.test(n) && (bankN(1, n) || !bankN(2, n)),
   stft2: n => ST.test(n) && bankN(2, n), ltft2: n => LT.test(n) && bankN(2, n),
-  o2: n => /(o2|ho2s).*(b1\s*s1|11|bank\s*1\s*sensor\s*1)/i.test(n), maf: n => /\bmaf\b|mass air/i.test(n) && !/volt/i.test(n), tps: n => /throttle|\btp\b/i.test(n), load: n => /load/i.test(n), iat: n => /intake air temp|\biat\b/i.test(n),
+  o2: n => /(o2|ho2s).*(b1\s*s1|11|bank\s*1\s*sensor\s*1)/i.test(n), maf: n => /\bmaf\b|mass air/i.test(n) && !/volt/i.test(n), tps: n => /throttle|\btp\b|\btp_(rel|act)/i.test(n), load: n => /load/i.test(n), iat: n => /intake air temp|\biat\b/i.test(n),
   volt: n => /module voltage|battery|vpwr|system voltage|ecu.?volt|^volt/i.test(n), tft: n => /\btft\b|trans\w*.*temp/i.test(n), knock: n => /knock|\bkr\b|spark.*retard/i.test(n),
 };
 export function findCh(L, role) { const f = ROLE[role]; return f ? allCh(L).find(c => f(c.name)) || null : null; }
 const isMisfire = n => /misf|mf_?cyl|misfire/i.test(n);
+/** The rich/lean midpoint of a narrowband O2 sensor, in the channel's own unit. */
+const o2Mid = c => /^mv/i.test(c.unit || '') ? 450 : .45;
 const toF = (c, v) => /c/i.test(c.unit || '') && !/f/i.test(c.unit || '') ? v * 9 / 5 + 32 : v;
 
 /**
@@ -157,9 +218,9 @@ export function detectAnomalies(L) {
     if (lt) { const s = chStats(lt); if (Math.abs(s.avg) > 8) out.push({ title: `${lab} long-term trim high`, detail: `Long-term trim averaged ${s.avg.toFixed(1)}% across the whole log, so the computer has learned a ${s.avg > 0 ? 'lean' : 'rich'} correction.`, severity: Math.abs(s.avg) > 15 ? 'problem' : 'watch', channels: [lt.name], t0: null, t1: null }); }
   }
   if (ect) {
-    const s = chStats(ect), f = /c/i.test(ect.unit) && !/f/i.test(ect.unit) ? 1 : 0; // celsius?
+    const s = chStats(ect), f = /c/i.test(ect.unit || '') && !/f/i.test(ect.unit || '') ? 1 : 0; // celsius?
     const warm = f ? 82 : 180, hot = f ? 110 : 230;
-    const tail = ect.v.filter((_, i) => t[i] >= T * .7), flat = tail.length > 5 && Math.max(...tail) - Math.min(...tail) < 6;
+    const tl = chStats(ect, lb(t, T * .7)), flat = tl.n > 5 && tl.mx - tl.mn < 6;
     if ((T > 600 || (T > 420 && flat)) && s.mx < warm) out.push({ title: 'Engine never reached operating temperature', detail: `Coolant peaked at ${s.mx.toFixed(0)}${ect.unit} after ${Math.round(T / 60)} minutes. A thermostat stuck open is the usual cause; it also skews fuel trims and economy.`, severity: 'watch', channels: [ect.name], t0: null, t1: null });
     if (s.mx > hot) { const i = ect.v.indexOf(s.mx); out.push({ title: 'Coolant temperature very high', detail: `Coolant reached ${s.mx.toFixed(0)}${ect.unit}. Check coolant level, fan operation and the thermostat before driving further.`, severity: 'problem', channels: [ect.name], t0: r3(Math.max(0, t[i] - 10)), t1: r3(t[i]) }); }
     else if (s.mx >= warm) out.push({ title: 'Warm-up looks normal', detail: `Coolant climbed from ${ect.v[0].toFixed(0)} to about ${s.mx.toFixed(0)}${ect.unit} and held steady.`, severity: 'ok', channels: [ect.name], t0: null, t1: null });
@@ -173,7 +234,7 @@ export function detectAnomalies(L) {
   }
   const o2 = findCh(L, 'o2');
   if (o2 && T > 60) {
-    let cross = 0, k = 0; for (let i = 1; i < n; i++) { if (ect && ect.v[i] < 150) continue; k++; if ((o2.v[i - 1] - .45) * (o2.v[i] - .45) < 0) cross++; }
+    const mid = o2Mid(o2); let cross = 0, k = 0; for (let i = 1; i < n; i++) { if (ect && toF(ect, ect.v[i]) < 150) continue; k++; if ((o2.v[i - 1] - mid) * (o2.v[i] - mid) < 0) cross++; }
     const dur = k / n * T, rate = dur > 0 ? cross / 2 / dur : 0;
     if (dur > 30 && rate < .3) out.push({ title: 'Upstream O2 sensor switching slowly', detail: `The front O2 sensor crossed 0.45 V only ${rate.toFixed(2)} times per second once warm. A healthy sensor in closed loop switches about 1-5 times per second; a lazy one can cause poor economy.`, severity: 'watch', channels: [o2.name], t0: null, t1: null });
     else if (dur > 30) out.push({ title: 'Upstream O2 sensor is switching', detail: `About ${rate.toFixed(1)} switches per second when warm, which looks healthy.`, severity: 'ok', channels: [o2.name], t0: null, t1: null });
@@ -266,7 +327,7 @@ export function logMetrics(L) {
   const avgWhere = (f, pred) => { let s = 0, k = 0; for (let i = 0; i < n; i++) if (pred(i)) { const v = f(i); if (isFinite(v)) { s += v; k++; } } return k >= 10 ? r3(s / k) : null; };
   const tot = i => st.v[i] + (lt ? lt.v[i] || 0 : 0);
   const idle = i => warm(i) && (spd ? spd.v[i] < 1 : true) && (rpm ? rpm.v[i] > 300 && rpm.v[i] < 1100 : true);
-  const cruise = i => warm(i) && spd && spd.v[i] > 30;
+  const cruise = i => warm(i) && spd && spd.v[i] > (/km|kph/i.test(spd.unit || '') ? 48 : 30);
   return {
     idleTrim: st ? avgWhere(tot, idle) : null,
     cruiseTrim: st && spd ? avgWhere(tot, cruise) : null,

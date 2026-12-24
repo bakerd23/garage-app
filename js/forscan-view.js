@@ -4,13 +4,13 @@ import * as db from './db.js';
 import { S } from './db.js';
 import * as ai from './ai.js';
 import { esc, today, uid, fmtT, fmtV, fmtDay, r3, lb, download } from './util.js';
-import { parseLog, sampleLog, allCh, addDerived, chStats, summarize, detectAnomalies, thinLog, logToCsv, findCh, trimMap, logMetrics, xyPoints } from './forscan.js';
+import { parseLog, decodeLog, sampleLog, allCh, addDerived, chStats, summarize, detectAnomalies, thinLog, logToCsv, findCh, trimMap, logMetrics, xyPoints } from './forscan.js';
 import { $, toast, veh, thinking, aiErrText, needKey, vehLine, historyFor } from './core.js';
 import * as memory from './memory.js';
 
 const PAL = ['#d0352b', '#2f6fd1', '#1f9e6b', '#c27c00', '#8e4fc9', '#0f9bb0', '#d14f8f', '#6b7d1f', '#7a5a3a', '#4b5bd6'];
 let LOG = null, CMP = null, sel = new Set(), VW = { t0: 0, t1: 1 }, HL = [], cursorT = null, drag = null;
-const cv = () => $('#fsCanvas');
+const cv = () => $('#fsCanvas'), ts = () => +getComputedStyle(document.documentElement).getPropertyValue('--ts') || 1;
 const PL = 10, PR = 10;
 const end = () => LOG.t[LOG.t.length - 1] || 1;
 
@@ -43,13 +43,13 @@ function drawSeries(ctx, t, v, i0, i1, X, Y, W) {
 }
 export function drawChart() {
   const c = cv(); const ctx = c.getContext('2d'), W = c.clientWidth || 600, dpr = devicePixelRatio || 1;
-  const ln = LOG ? lanes() : [], LH = ln.length ? Math.max(64, Math.min(118, 480 / ln.length)) : 0, AX = 26, H = LOG ? Math.max(120, ln.length * LH + AX) : 0;
+  const ln = LOG ? lanes() : [], LH = ln.length ? Math.max(64, Math.min(118, 480 / ln.length)) : 0, Z = ts(), AX = Math.round(26 * Z), H = LOG ? Math.max(120, ln.length * LH + AX) : 0;
   c.style.height = H + 'px'; c.width = W * dpr; c.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   renderStats(ln); if (!LOG) return;
   const ink = getComputedStyle(c).color, mute = getComputedStyle($('#fsWin')).color, lineC = 'rgba(128,128,128,.3)';
   const t = LOG.t, i0 = Math.max(0, lb(t, VW.t0) - 1), i1 = Math.min(t.length, lb(t, VW.t1) + 1), span = VW.t1 - VW.t0 || 1, X = x => PL + (x - VW.t0) / span * (W - PL - PR);
   for (const h of HL) { ctx.fillStyle = 'rgba(255,212,0,.28)'; ctx.fillRect(X(h.t0), 0, Math.max(2, X(h.t1) - X(h.t0)), H - AX); }
-  ctx.font = '600 13px Barlow,sans-serif';
+  ctx.font = `600 ${13 * Z}px Barlow,sans-serif`;
   ln.forEach(({ c: ch, col }, k) => {
     const y0 = k * LH + 4, hgt = LH - 10; let mn = Infinity, mx = -Infinity;
     for (let i = i0; i < i1; i++) { const v = ch.v[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
@@ -62,12 +62,12 @@ export function drawChart() {
     ctx.strokeStyle = col; ctx.lineWidth = 1.6; drawSeries(ctx, t, ch.v, i0, i1, X, Y, W);
     let lab = ch.name + (ch.unit ? ' (' + ch.unit + ')' : '');
     if (cursorT != null) { const j = Math.min(t.length - 1, lb(t, cursorT)); lab += '  ' + fmtV(ch.v[j]); }
-    ctx.fillStyle = col; ctx.fillText(lab, PL, y0 + 12);
-    ctx.fillStyle = mute; ctx.textAlign = 'right'; ctx.fillText(fmtV(mx - pd), W - PR, y0 + 12); ctx.fillText(fmtV(mn + pd), W - PR, y0 + hgt); ctx.textAlign = 'left';
+    ctx.fillStyle = col; ctx.fillText(lab, PL, y0 + 12 * Z);
+    ctx.fillStyle = mute; ctx.textAlign = 'right'; ctx.fillText(fmtV(mx - pd), W - PR, y0 + 12 * Z); ctx.fillText(fmtV(mn + pd), W - PR, y0 + hgt); ctx.textAlign = 'left';
   });
-  const ay = H - AX; ctx.fillStyle = mute; ctx.font = '13px Barlow,sans-serif';
-  const raw = span / Math.max(2, W / 90), p10 = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * p10).find(s => s >= raw) || raw;
-  ctx.textAlign = 'center'; for (let s = Math.ceil(VW.t0 / step) * step; s <= VW.t1; s += step) { const x = X(s); ctx.fillRect(x, ay, 1, 5); ctx.fillText(fmtT(s), x, ay + 19); } ctx.textAlign = 'left';
+  const ay = H - AX; ctx.fillStyle = mute; ctx.font = `${13 * Z}px Barlow,sans-serif`;
+  const raw = span / Math.max(2, W / (90 * Z)), p10 = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(m => m * p10).find(s => s >= raw) || raw;
+  ctx.textAlign = 'center'; for (let s = Math.ceil(VW.t0 / step) * step; s <= VW.t1; s += step) { const x = X(s); ctx.fillRect(x, ay, 1, 5); ctx.fillText(fmtT(s), x, ay + 19 * Z); } ctx.textAlign = 'left';
   if (cursorT != null && cursorT >= VW.t0 && cursorT <= VW.t1) { ctx.fillStyle = ink; ctx.fillRect(X(cursorT), 0, 1, ay); }
   if (drag && drag.x1 != null) { ctx.fillStyle = 'rgba(127,127,127,.25)'; ctx.fillRect(Math.min(drag.x0, drag.x1), 0, Math.abs(drag.x1 - drag.x0), ay); }
   drawXY();
@@ -271,9 +271,9 @@ export function init() {
   $('#fsOut').onclick = () => { if (!LOG) return; const m = (VW.t0 + VW.t1) / 2, h = VW.t1 - VW.t0; VW = { t0: Math.max(0, m - h), t1: Math.min(end(), m + h) }; drawChart(); };
   $('#fsPng').onclick = () => { if (!LOG) return; c.toBlob(b => b && download((LOG.name || 'chart').replace(/[^\w-]+/g, '_') + '.png', b)); };
   $('#fsCsv').onclick = () => { if (LOG) download((LOG.name || 'log').replace(/[^\w-]+/g, '_') + '.csv', logToCsv(LOG), 'text/csv'); };
-  $('#fsFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; try { setLog(parseLog(await f.text(), f.name.replace(/\.(csv|txt)$/i, ''))); toast('Log loaded'); } catch (err) { toast(err.message); } e.target.value = ''; });
+  $('#fsFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; try { setLog(parseLog(decodeLog(await f.arrayBuffer()), f.name.replace(/\.(csv|txt)$/i, ''))); toast('Log loaded'); } catch (err) { toast(err.message); } e.target.value = ''; });
   $('#fsSample').onclick = () => { setLog(sampleLog()); toast('Loaded a made-up sample drive. Try "Analyze log".'); };
-  $('#fsCmpFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f || !LOG) return; try { setCmp(parseLog(await f.text(), f.name.replace(/\.(csv|txt)$/i, ''))); } catch (err) { toast(err.message); } e.target.value = ''; });
+  $('#fsCmpFile').addEventListener('change', async e => { const f = e.target.files[0]; if (!f || !LOG) return; try { setCmp(parseLog(decodeLog(await f.arrayBuffer()), f.name.replace(/\.(csv|txt)$/i, ''))); } catch (err) { toast(err.message); } e.target.value = ''; });
   $('#fsCmpSample').onclick = () => { if (!LOG) setLog(sampleLog()); setCmp(sampleLog({ fixed: true, seed: 19 })); toast('Loaded a made-up "after repair" log to compare.'); };
   $('#fsCmpClear').onclick = () => setCmp(null);
   $('#fsDer').addEventListener('submit', e => { e.preventDefault(); if (!LOG) return; const s = $('#fsExpr').value, k = s.indexOf('='); try { if (k < 0) throw Error('Use the form: Name = expression'); sel.add(addDerived(LOG, s.slice(0, k), s.slice(k + 1))); $('#fsDerMsg').textContent = 'Added.'; $('#fsExpr').value = ''; fillXY(); renderChans(); drawChart(); } catch (err) { $('#fsDerMsg').textContent = err.message; } });

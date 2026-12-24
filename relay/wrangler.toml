@@ -9,3 +9,12 @@ binding = "MANUALS"
 id = "ee92e1ec6a2048a583fbdab4ecd07023"
 
 # The secret code (CODE) is set with `npx wrangler secret put CODE`, never written here.
+
+# One garage per sync code, each with its own SQLite database (the free plan includes these).
+[[durable_objects.bindings]]
+name = "GARAGE"
+class_name = "Garage"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Garage"]
