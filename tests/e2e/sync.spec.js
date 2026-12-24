@@ -119,6 +119,8 @@ test('on an iPhone the Home Screen icon brings the garage along, or asks for the
   const icon = await device(browser, cloud, safari.page.url(), opts, standalone); // storage of its own
   expect(await names(icon, 'tools')).toContain('Vacuum gauge'); await expect(icon.page.locator('#installTip')).toBeHidden(); expect(icon.page.url()).toMatch(/#garage$/);
   expect(await icon.page.evaluate(() => localStorage.getItem('garage-gemini-key'))).toBe(GEMINI_TEST_KEY);
+  // Once he's done with the install steps the address stops carrying it, so sharing the page is safe.
+  await safari.page.click('#installOk'); await expect(safari.page).toHaveURL(/#garage$/); await safari.page.click('nav a[data-v="log"]'); await expect(safari.page).toHaveURL(/#log$/);
   // If the address doesn't survive, a card asks for the link.
   const bare = await device(browser, cloud, '/', opts, standalone); await expect(bare.page.locator('#pasteCard')).toBeVisible();
   await bare.page.fill('#pasteIn', 'hello'); await bare.page.click('#pasteGo'); await expect(bare.page.locator('#pasteMsg')).toContainText("isn't a setup link");

@@ -28,9 +28,14 @@ export function readLink(text) {
 
 /** The page name in the address, without a setup that is being carried along. */
 export const page = () => { const h = location.hash.slice(1).replace(/&setup=.*$/, ''); try { return decodeURIComponent(h) || 'garage'; } catch { return 'garage'; } };
-/** In Safari on an iPhone, keep the setup in the address so "Add to Home Screen" takes it along. */
+/**
+ * In Safari on an iPhone, keep the setup in the address so "Add to Home Screen" takes it along. Only while the install steps
+ * are showing: the address holds his AI key and sync code, and he might share the page with someone.
+ */
 export function carry() {
-  const raw = get(RAW); if (!raw || !isIos() || installed() || /setup=/.test(location.hash)) return;
+  const raw = get(RAW), done = get('garage-install-tip') === 'done', there = /setup=/.test(location.hash);
+  if (done && there) history.replaceState(null, '', location.pathname + location.search + '#' + page());
+  if (!raw || done || there || !isIos() || installed()) return;
   history.replaceState(null, '', location.pathname + location.search + '#' + page() + '&setup=' + raw + (get('garage-toured') ? '&toured=1' : ''));
 }
 

@@ -23,7 +23,7 @@ import { scheduleFor } from './schedules.js';
 import * as sync from './sync.js';
 import * as setup from './setup.js';
 
-export const APP_VERSION = 12; // the number in sw.js
+export const APP_VERSION = 13; // the number in sw.js
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -530,7 +530,7 @@ function bind() {
   $('#setForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', garageName: $('#sf-name').value.trim(), giftTitle: $('#sf-title').value.trim(), giftMessage: $('#sf-msg').value.trim(), giftFrom: $('#sf-from').value.trim(), laborRate: num($('#sf-rate').value) || 120 }); toast('Saved'); });
   $('#tourAbout').onclick = startTour; $('#tourSet').onclick = startTour;
   $('#fab').onclick = () => snap.openSnap();
-  $('#installOk').onclick = () => { localStorage.setItem('garage-install-tip', 'done'); $('#installTip').hidden = true; };
+  $('#installOk').onclick = () => { localStorage.setItem('garage-install-tip', 'done'); setup.carry(); $('#installTip').hidden = true; };
   $('#sendMake').onclick = async () => {
     const from = $('#sendFrom').value.trim(), withKey = $('#sendKey').checked && ai.hasKey();
     if (from && from !== S.settings.giftFrom) await db.put('settings', { ...S.settings, id: 'main', giftFrom: from });
