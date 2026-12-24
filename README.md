@@ -23,7 +23,10 @@ A garage app for a home mechanic, built as a Christmas present. It keeps every c
 | **Settings / About** | AI service and key, usage meter, backup, theme, voice, the gift note, and the app tour. |
 
 ### First open: a tour
-The first time the app opens it walks through every feature on the real screens, spotlighting each control with a short explanation (about two minutes, skippable). Replay it from About or Settings.
+The first time the app opens it walks through every feature on the real screens, spotlighting each control with a short explanation (about two minutes, skippable). It shows once per device; replay it from About or Settings.
+
+### Setup guide
+A page (linked from the Garage page, Settings and the tour) listing what can go in: car details, past repairs, tools on hand, when things were last done, things the AI should know, a baseline FORScan log, extra manuals. Each part says why it helps the AI, gives examples, shows how much is in so far, and links to where it's added. Nothing is required up front; he can add things as he remembers them.
 
 ### It remembers
 Regular chatbots forget a conversation when it ends. Here, every conversation is saved on the phone. When one goes quiet (or he starts a new chat or leaves the page), the AI reads it and writes down what's worth keeping: symptoms and when, readings, what was ruled out, parts fitted with part numbers and mileage, and plans. A concluded diagnosis and each FORScan review are written down too. Those memories go into the shop assistant, workbench, job planner, forecast, briefing and FORScan analysis, and the assistant can search every past conversation, repair, diagnosis and log review. When it uses a memory it says so, with a "remembered · date" chip. He sees "Remembered for next time" under an answer when it learns something, and the Memory page shows all of it.
@@ -60,6 +63,8 @@ If he ends up using it a lot and the free allowance gets in the way, switch **Se
 Each service keeps its own key, so switching back and forth doesn't lose either. Settings shows a running cost estimate for Claude (the Anthropic Console has the real bill). Rough costs: a shop-assistant answer is about 3-8 cents; building a spec sheet from a manual about 10-15 cents; a deep log analysis 10-20 cents; the daily briefing a fraction of a cent. Typical use is a few dollars a month. Models on Claude: Sonnet 5.5 by default, Opus 5.5 for deep analysis, Haiku 5.5 for quick jobs.
 
 ## Setting up Dad's phone without touching it
+
+His phone is **locked** to the car side of the app: a phone set up from the link hides the AI service, key, model, usage, gift note, garage name and the send-link card. He keeps everything about the cars, plus backup, theme, voice, the tour and the setup guide. AI errors there say to ask whoever set it up for a new link instead of pointing to settings he can't see. To show the full settings on a locked device, open the app's address with `#giver` on the end.
 
 In **Settings → Send the app to Dad** on your own computer, make one link and text it to him. Tapping it opens the garage with the AI key already saved and your name on the gift note. Then the official owner's manuals download by themselves and get read on his phone (a progress card on the Garage page; he can use the app meanwhile). The link's contents stay after the `#`, which browsers never send to GitHub, and the app clears it from the address bar once read.
 

@@ -247,3 +247,18 @@ test('quotaDay uses the Pacific calendar', () => {
   assert.equal(ai.quotaDay(new Date('2026-12-21T07:30:00Z')), '2026-12-20'); // 11:30 pm PST
   assert.equal(ai.quotaDay(new Date('2026-12-21T08:30:00Z')), '2026-12-21');
 });
+
+test('a model that stalls is given up on after a while and the next one answers', async () => {
+  const was = ai._timing.attemptMs; ai._timing.attemptMs = 60;
+  try {
+    const hang = init => new Response(new ReadableStream({ start(c) { init.signal.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError'))); } }), { status: 200 });
+    mockFetch(MODELS, () => hang(calls.at(-1).init), sse(textChunks('from the next model')));
+    const msg = await ai.stream({ messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(ai.textOf(msg), 'from the next model');
+    assert.notEqual(gen()[1].model, gen()[0].model);
+    // Every model stalling ends in a plain message, not an endless spinner.
+    ai._busy.clear();
+    mockFetch(MODELS, ...Array.from({ length: 12 }, () => () => hang(calls.at(-1).init)));
+    await assert.rejects(ai.stream({ messages: [{ role: 'user', content: 'y' }] }), e => e.code === 'timeout' && /took too long/.test(e.message));
+  } finally { ai._timing.attemptMs = was; }
+});

@@ -373,6 +373,8 @@ async function readGemini(res, model, onText) {
   return msg;
 }
 
+/** How long one model gets to answer before the next one is tried (free-tier models sometimes stall for minutes). */
+export const _timing = { attemptMs: 180e3 };
 async function geminiStream({ model, system, messages, tools, tool_choice, max_tokens = 4096, signal, onText }) {
   const key = getKey('gemini'); if (!key) throw new AiError('Add your free Google AI Studio key in Settings to use the AI features.', 'no_key');
   const chain = await chainFor(model || modelFor(), signal);
@@ -382,16 +384,27 @@ async function geminiStream({ model, system, messages, tools, tool_choice, max_t
   for (const m of chain) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const body = toGeminiBody({ system, messages, tools, tool_choice, max_tokens }, opts);
+      const ac = new AbortController(); let timedOut = false;
+      const stop = () => ac.abort(); signal?.addEventListener('abort', stop, { once: true });
+      const timer = setTimeout(() => { timedOut = true; ac.abort(); }, _timing.attemptMs);
+      const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); };
+      const stalled = () => { done(); busy.set(m, Date.now()); lastErr = new AiError("Google's free AI took too long to answer. Try again in a few minutes.", 'timeout'); };
       let res;
       try {
         res = await fetch(`${GEMINI_BASE}/models/${encodeURIComponent(m)}:streamGenerateContent?alt=sse`, {
-          method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+          method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
         });
       } catch (e) {
+        if (timedOut) { stalled(); break; } // try the next model
+        done();
         if (e?.name === 'AbortError') throw new AiError('Stopped.', 'aborted');
         throw new AiError("Couldn't reach Google. Check the internet connection.", 'network');
       }
-      if (res.ok) return await readGemini(res, m, onText);
+      if (res.ok) {
+        try { const msg = await readGemini(res, m, onText); done(); return msg; }
+        catch (e) { if (timedOut) { stalled(); break; } done(); if (signal?.aborted) throw new AiError('Stopped.', 'aborted'); throw e; }
+      }
+      done();
       let j = null; try { j = await res.json(); } catch { }
       const err = geminiFriendly(res.status, j);
       if (err.code === 'schema' && tools?.length && !opts.legacySchema) { opts.legacySchema = true; ls.set(GLEGACY, '1'); continue; }

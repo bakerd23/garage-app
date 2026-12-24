@@ -162,7 +162,7 @@ function renderAuto() {
 
 async function plotIt(e) {
   e.preventDefault(); const q = $('#fsAsk').value.trim(), out = $('#fsAiOut'); if (!q || !LOG || !needKey(out)) return;
-  out.innerHTML = thinking(ai.name() + ' is setting up the plot…');
+  out.innerHTML = thinking(ai.name() + ' is setting up the plot…'); const mine = LOG;
   const list = allCh(LOG).map(c => { const s = chStats(c); return `${c.name}${c.unit ? ' (' + c.unit + ')' : ''}: min ${r3(s.mn)} max ${r3(s.mx)}`; }).join('\n'), NB = 32;
   try {
     const r = await ai.extract({
@@ -170,36 +170,38 @@ async function plotIt(e) {
       name: 'set_plot', description: 'Configure the chart',
       schema: { type: 'object', properties: { show: { type: 'array', items: { type: 'string' }, description: 'Exact channel names to display (existing or new derived)' }, derived: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, expr: { type: 'string' } }, required: ['name', 'expr'] } }, range: { type: ['object', 'null'], properties: { t0: { type: 'number' }, t1: { type: 'number' } } }, note: { type: 'string', description: 'One short sentence saying what you did' }, answer: { type: ['string', 'null'], description: 'Only when the request is a question: the answer' } }, required: ['show', 'note'] },
     });
+    if (LOG !== mine) return; // another log was opened meanwhile: this answer is about the old one
     const errs = []; for (const d of r.derived || []) { try { addDerived(LOG, d.name, d.expr); } catch (err) { errs.push(d.name + ': ' + err.message); } }
     const names = new Set(allCh(LOG).map(c => c.name)), show = (r.show || []).map(String).filter(n => names.has(n));
     if (show.length) sel = new Set(show);
     if (r.range && isFinite(r.range.t0) && isFinite(r.range.t1) && r.range.t1 > r.range.t0) VW = { t0: Math.max(0, +r.range.t0), t1: Math.min(end(), +r.range.t1) };
     fillXY(); renderChans(); drawChart();
     out.innerHTML = `${r.answer ? `<p style="margin:0 0 6px"><b>${esc(r.answer)}</b></p>` : ''}<p style="margin:0" class="${r.answer ? 'small mute' : ''}">${esc(r.note || 'Done.')}</p>${errs.length ? `<p class="small mute">${esc(errs.join('; '))}</p>` : ''}`;
-  } catch (err) { out.textContent = aiErrText(err); }
+  } catch (err) { if (LOG === mine) out.textContent = aiErrText(err); }
 }
 const FIND_SCHEMA = { type: 'object', properties: { summary: { type: 'string', description: '2-3 sentences' }, findings: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, detail: { type: 'string', description: '2-4 sentences with the numbers' }, severity: { type: 'string', enum: ['ok', 'watch', 'problem'] }, channels: { type: 'array', items: { type: 'string' } }, t0: { type: ['number', 'null'] }, t1: { type: ['number', 'null'] } }, required: ['title', 'detail', 'severity', 'channels'] } }, nextSteps: { type: 'array', items: { type: 'string' } } }, required: ['summary', 'findings'] };
 async function analyze() {
   const out = $('#fsAiOut'), btn = $('#fsAnalyze'); if (!LOG || !needKey(out)) return; btn.disabled = true;
-  out.innerHTML = thinking((ai.provider() === 'claude' ? 'Claude (Opus)' : ai.name()) + ' is reading the whole log. This can take up to a minute…');
-  const v = veh($('#fsVeh').value), NB = 48, auto = detectAnomalies(LOG).map(f => `${f.severity}: ${f.title}`).join('; '), map = trimMap(LOG, 1);
+  out.innerHTML = thinking((ai.provider() === 'claude' ? 'Claude (Opus)' : ai.name()) + ' is reading the whole log. This usually takes one to two minutes…');
+  const mine = LOG, v = veh($('#fsVeh').value), NB = 48, auto = detectAnomalies(LOG).map(f => `${f.severity}: ${f.title}`).join('; '), map = trimMap(LOG, 1);
   try {
     const r = await ai.extract({
       model: ai.modelFor('deep'), max_tokens: 6000,
       system: 'You are an experienced automotive diagnostic engineer reviewing OBD-II data logs exported from FORScan.',
-      content: `Vehicle: ${v ? vehLine(v) : 'not specified'}. Duration ${end().toFixed(0)} s, ${LOG.t.length} samples.\nFor each channel: unit, min, max, average, then ${NB} time-bucket averages (each ${(end() / NB).toFixed(1)} s wide; bucket 0 starts at t=0).\n${summarize(LOG, NB)}\n\nThe app's rule-based checks said: ${auto}\n${map ? `Fuel trim map (warm, total trim by RPM and load): idle ${map.idle}%, light load ${map.low}%, heavy load ${map.high}%. Pattern: ${map.verdict}\n` : ''}${v ? `Recent work on this car: ${JSON.stringify(historyFor(v.id).slice(0, 5).map(h => h.date + ' ' + h.title))}\nWhat the garage remembers about this car:\n${memory.memoryBrief(v.id, { max: 20, chats: 3 })}\nEarlier saved logs of this car (warm averages): ${JSON.stringify(S.logs.filter(l => l.vehicleId === v.id && l.metrics && l.id !== LOG.savedId).slice(-4).map(l => ({ date: l.date, ...l.metrics })))}\nRelate the log to the history and memories where it helps (e.g. a repair that should have changed something), and mention it.\n` : ''}\nSay what looks normal and flag anything abnormal: fuel trims beyond about ±10%, lean or rich bias, slow or stuck O2 switching, coolant not reaching operating temperature, idle instability, MAF or load inconsistent with RPM and throttle, misfire signs, and so on. Relate channels to each other. Give t0/t1 in seconds for time-specific findings so the app can zoom there. Say plainly when data is insufficient. Three to six findings, using exact channel names.`,
+      content: `Vehicle: ${v ? vehLine(v) : 'not specified'}. Duration ${end().toFixed(0)} s, ${LOG.t.length} samples.\nFor each channel: unit, min, max, average, then ${NB} time-bucket averages (each ${(end() / NB).toFixed(1)} s wide; bucket 0 starts at t=0).\n${summarize(LOG, NB)}\n\nThe app's rule-based checks said: ${auto}\n${map ? `Fuel trim map (warm, total trim by RPM and load): idle ${map.idle}%, light load ${map.low}%, heavy load ${map.high}%. Pattern: ${map.verdict}\n` : ''}${v ? `Recent work on this car: ${JSON.stringify(historyFor(v.id).slice(0, 5).map(h => h.date + ' ' + h.title))}\nWhat the garage remembers about this car:\n${memory.memoryBrief(v.id, { max: 20, chats: 3 })}\nEarlier saved logs of this car (warm averages): ${JSON.stringify(S.logs.filter(l => l.vehicleId === v.id && l.metrics && l.id !== LOG.savedId).slice(-4).map(l => ({ date: l.date, ...l.metrics })))}\nRelate the log to the history and memories where it helps (e.g. a repair that should have changed something), and mention it.\n` : ''}\nSay what looks normal and flag anything abnormal: fuel trims beyond about ±10%, lean or rich bias, slow or stuck O2 switching, coolant not reaching operating temperature, idle instability, MAF or load inconsistent with RPM and throttle, misfire signs, and so on. Relate channels to each other. Check that MAF is plausible for the engine: roughly litres × RPM / 120 × 1.18 × volumetric efficiency (about 0.85 at full throttle) g/s; a lean trend with load can be a MAF reading low (also lean at steady cruise, MAF below that figure) or fuel delivery (lean only at high demand, lean O2 at full throttle), so weigh both. Use sd and the O2 switching rate, not the averages, to judge O2 sensor activity: a healthy upstream narrowband sensor in closed loop switches about 1 or more times per second, and compare bank 1 with bank 2. Give t0/t1 in seconds for time-specific findings so the app can zoom there. Say plainly when data is insufficient. Three to six findings, using exact channel names.`,
       name: 'log_findings', description: 'Findings from the log review', schema: FIND_SCHEMA,
     });
+    if (LOG !== mine) { btn.disabled = false; return; }
     const F = r.findings || [];
     out.innerHTML = findingsHtml(F, r.summary, ((r.nextSteps || []).length ? `<h4>Next steps</h4><ul>${r.nextSteps.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : '') + (LOG.sample ? '<p class="small mute">This is the made-up sample log, with a fake vacuum-leak-style trim spike planted around 6½ minutes.</p>' : ''));
     bindFindings(out, F);
     await keepReview(v, `Reviewed FORScan log "${LOG.name}": ${r.summary || ''} Findings: ${F.map(f => f.severity + ' ' + f.title).join('; ')}.`);
-  } catch (err) { out.textContent = aiErrText(err); }
+  } catch (err) { if (LOG === mine) out.textContent = aiErrText(err); }
   btn.disabled = false;
 }
 async function judge() {
   const out = $('#fsAiOut'); if (!LOG || !CMP || !needKey(out)) return;
-  out.innerHTML = thinking(ai.name() + ' is comparing before and after…');
+  out.innerHTML = thinking(ai.name() + ' is comparing before and after…'); const mine = LOG, other = CMP;
   const v = veh($('#fsVeh').value), mem = v ? memory.memoryBrief(v.id, { max: 15, chats: 2 }) : '', recent = v ? S.services.filter(s => s.vehicleId === v.id).sort((a, b) => String(b.date).localeCompare(a.date)).slice(0, 3).map(s => s.date + ' ' + s.title).join('; ') : '';
   try {
     const r = await ai.extract({
@@ -208,10 +210,11 @@ async function judge() {
       name: 'repair_verdict', description: 'Before/after verdict',
       schema: { type: 'object', properties: { verdict: { type: 'string', enum: ['fixed', 'improved', 'no change', 'worse', 'inconclusive'] }, headline: { type: 'string' }, evidence: { type: 'array', items: { type: 'object', properties: { channel: { type: 'string' }, before: { type: 'string' }, after: { type: 'string' }, meaning: { type: 'string' } }, required: ['channel', 'before', 'after', 'meaning'] } }, advice: { type: 'string' } }, required: ['verdict', 'headline', 'evidence'] },
     });
+    if (LOG !== mine || CMP !== other) return;
     const cls = { fixed: 'ok', improved: 'ok', 'no change': 'warn', worse: 'bad', inconclusive: '' }[r.verdict] ?? '';
     out.innerHTML = `<p style="margin-top:0"><span class="chip ${cls}" style="font-size:16px">${esc(r.verdict)}</span> <b>${esc(r.headline)}</b></p><div class="scroll"><table><thead><tr><th>Channel</th><th>Before</th><th>After</th><th style="text-align:left">What it means</th></tr></thead><tbody>${(r.evidence || []).map(x => `<tr><td>${esc(x.channel)}</td><td>${esc(x.before)}</td><td>${esc(x.after)}</td><td style="white-space:normal;text-align:left">${esc(x.meaning)}</td></tr>`).join('')}</tbody></table></div>${r.advice ? `<p class="small">${esc(r.advice)}</p>` : ''}`;
     await keepReview(v, `Before/after check, "${LOG.name}" vs "${CMP.name}": ${r.verdict}. ${r.headline}`);
-  } catch (err) { out.textContent = aiErrText(err); }
+  } catch (err) { if (LOG === mine && CMP === other) out.textContent = aiErrText(err); }
 }
 
 /** Keep an AI review: on the saved log (so search finds it) and as a memory for the car. Never for the made-up sample. */

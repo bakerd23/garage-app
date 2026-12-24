@@ -101,3 +101,13 @@ test('stats count what is remembered; citations render as chips and are dropped 
   assert.equal(memory.decorate(md('Gone [[n:nope]].')), '<p>Gone .</p>', 'a forgotten memory leaves no broken chip');
   assert.equal(plain('Last time [[n:n1]] you did it.'), 'Last time  you did it.');
 });
+
+test('a thermostat stuck open is caught even when the log is a little under ten minutes', () => {
+  const t = [], ect = [], rpm = [];
+  for (let i = 0; i < 2900; i++) { const s = i * .2; t.push(s); ect.push(Math.min(165, 68 + s * .4)); rpm.push(750); }
+  const L = { name: 'cold', t, ch: [{ name: 'ECT', unit: '°F', v: ect }, { name: 'RPM', unit: 'rpm', v: rpm }], der: [] };
+  assert.ok(F.detectAnomalies(L).some(f => f.title === 'Engine never reached operating temperature'));
+  // Still warming at the end of a short log: not enough to blame the thermostat.
+  const short = { ...L, t: t.slice(0, 1000), ch: [{ name: 'ECT', unit: '°F', v: t.slice(0, 1000).map(s => 68 + s * .3) }, L.ch[1]] };
+  assert.ok(!F.detectAnomalies(short).some(f => f.title === 'Engine never reached operating temperature'));
+});

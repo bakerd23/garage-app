@@ -101,7 +101,11 @@ export function summarize(L, NB = 48, maxCh = 24) {
   return allCh(L).slice(0, maxCh).map(c => {
     const s = chStats(c), b = [];
     for (let k = 0; k < NB; k++) { const i0 = lb(L.t, k * bw), i1 = lb(L.t, (k + 1) * bw); b.push(r3(chStats(c, i0, Math.max(i1, i0 + 1)).avg)); }
-    return `${c.name} [${c.unit || '?'}] min ${r3(s.mn)} max ${r3(s.mx)} avg ${r3(s.avg)} | ${b.join(',')}`;
+    // Averages hide activity (a switching O2 sensor averages to the same 0.45 V as a dead one), so add the spread and, for O2 sensors, the switching rate.
+    let sd = 0, k = 0; for (const x of c.v) if (isFinite(x)) { sd += (x - s.avg) ** 2; k++; } sd = k ? Math.sqrt(sd / k) : 0;
+    let extra = '';
+    if (/o2|ho2s/i.test(c.name) && /^v/i.test(c.unit || 'V') && s.mx < 1.5) { let cr = 0; for (let i = 1; i < c.v.length; i++) if ((c.v[i - 1] - .45) * (c.v[i] - .45) < 0) cr++; extra = ` switches ${(cr / Math.max(1, T)).toFixed(2)}/s across 0.45 V`; }
+    return `${c.name} [${c.unit || '?'}] min ${r3(s.mn)} max ${r3(s.mx)} avg ${r3(s.avg)} sd ${r3(sd)}${extra} | ${b.join(',')}`;
   }).join('\n');
 }
 
@@ -155,7 +159,8 @@ export function detectAnomalies(L) {
   if (ect) {
     const s = chStats(ect), f = /c/i.test(ect.unit) && !/f/i.test(ect.unit) ? 1 : 0; // celsius?
     const warm = f ? 82 : 180, hot = f ? 110 : 230;
-    if (T > 600 && s.mx < warm) out.push({ title: 'Engine never reached operating temperature', detail: `Coolant peaked at ${s.mx.toFixed(0)}${ect.unit} after ${Math.round(T / 60)} minutes. A thermostat stuck open is the usual cause; it also skews fuel trims and economy.`, severity: 'watch', channels: [ect.name], t0: null, t1: null });
+    const tail = ect.v.filter((_, i) => t[i] >= T * .7), flat = tail.length > 5 && Math.max(...tail) - Math.min(...tail) < 6;
+    if ((T > 600 || (T > 420 && flat)) && s.mx < warm) out.push({ title: 'Engine never reached operating temperature', detail: `Coolant peaked at ${s.mx.toFixed(0)}${ect.unit} after ${Math.round(T / 60)} minutes. A thermostat stuck open is the usual cause; it also skews fuel trims and economy.`, severity: 'watch', channels: [ect.name], t0: null, t1: null });
     if (s.mx > hot) { const i = ect.v.indexOf(s.mx); out.push({ title: 'Coolant temperature very high', detail: `Coolant reached ${s.mx.toFixed(0)}${ect.unit}. Check coolant level, fan operation and the thermostat before driving further.`, severity: 'problem', channels: [ect.name], t0: r3(Math.max(0, t[i] - 10)), t1: r3(t[i]) }); }
     else if (s.mx >= warm) out.push({ title: 'Warm-up looks normal', detail: `Coolant climbed from ${ect.v[0].toFixed(0)} to about ${s.mx.toFixed(0)}${ect.unit} and held steady.`, severity: 'ok', channels: [ect.name], t0: null, t1: null });
   }
@@ -246,7 +251,7 @@ export function trimMap(L, bank = 1) {
   let verdict = 'Fuel trims stay within about ±8% across the conditions in this log. Nothing points to a fueling problem.', pattern = 'ok';
   const lowSide = I ?? Lo;
   if (lowSide != null && lowSide > 8 && (Hi == null || Hi < lowSide - 4)) { verdict = 'Lean at idle and light load, getting better as load rises. That is the classic sign of unmetered air: a vacuum leak (intake gasket, PCV valve or hose, brake booster line) matters most when airflow is small.'; pattern = 'vacuum'; }
-  else if (Hi != null && Hi > 8 && (lowSide == null || Hi > lowSide + 4)) { verdict = 'Leaner as load rises. That points at fuel delivery: a weak pump, clogged filter, failing regulator or restricted injectors can\'t keep up when demand is high.'; pattern = 'fuel'; }
+  else if (Hi != null && Hi > 8 && (lowSide == null || Hi > lowSide + 4)) { verdict = 'Leaner as load rises. Either fuel delivery can\'t keep up (weak pump, clogged filter, failing regulator, restricted injectors) or the MAF reads low at high airflow (often just dirty). To tell them apart: a MAF problem also shows at steady cruise and the MAF reads below what the engine should pull; a fuel problem shows lean O2 readings at full throttle and fuel pressure dropping under load.'; pattern = 'fuel'; }
   else if (lowSide != null && Hi != null && lowSide > 8 && Hi > 8) { verdict = 'Lean by about the same amount everywhere. A MAF sensor reading low (often just dirty) or low fuel pressure shifts all conditions alike.'; pattern = 'maf'; }
   else if (lowSide != null && lowSide < -8 && (Hi == null || Hi > lowSide + 4)) { verdict = 'Rich at idle, better under load: look for a leaking injector, a stuck-open purge valve, or high fuel pressure at idle.'; pattern = 'rich-idle'; }
   else if ((lowSide ?? 0) < -8 || (Hi ?? 0) < -8) { verdict = 'Running rich in part of the range: check for leaking injectors, a MAF reading high, or high fuel pressure.'; pattern = 'rich'; }
