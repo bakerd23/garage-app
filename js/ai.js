@@ -139,7 +139,14 @@ const sleep = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(r
  * in Anthropic shape (Gemini replies also carry _gparts, the raw parts to echo back next turn).
  * onText(fullTextSoFar) fires as text streams in.
  */
+/** Tone rules sent with every request, whatever the feature: he wants plain answers, no chumminess. */
+export const STYLE = 'Tone for everything you write: Rob is an engineer who wants plain, direct answers. Never address him with a nickname or term of address (no "Chief", "boss", "buddy", "champ", "pal", "my friend", "sir"), and do not use his name. No greetings, no sign-offs, no exclamation marks, no flattery or cheerleading ("Great question", "You\'ve got this", "Happy wrenching"). Start with the answer. Sound like an experienced colleague in the shop: natural, plain sentences, not clipped or robotic. If he just says thanks, a short normal reply is fine ("Anytime." or "Good luck with it.").';
+function withStyle(system) {
+  if (Array.isArray(system)) return [...system, { type: 'text', text: STYLE }];
+  return system ? system + '\n\n' + STYLE : STYLE;
+}
 export function stream(opts) {
+  opts = { ...opts, system: withStyle(opts.system) };
   return provider() === 'gemini' ? geminiStream(opts) : claudeStream(opts);
 }
 

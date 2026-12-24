@@ -34,7 +34,7 @@ test('stream: request format, headers, streamed text, usage and cost tracking', 
   assert.equal(init.headers['anthropic-dangerous-direct-browser-access'], 'true');
   assert.match(init.headers['anthropic-version'], /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(body.model, 'claude-sonnet-5-5'); assert.equal(body.stream, true); assert.ok(body.max_tokens > 0);
-  assert.equal(body.system[0].text, 'sys');
+  assert.equal(body.system[0].text, 'sys\n\n' + ai.STYLE); // the tone rules ride along with every request
   assert.ok(!('temperature' in body));
   const u = ai.usage(); assert.equal(u.calls, 1); assert.equal(u.inTok, 100); assert.equal(u.outTok, 20);
   assert.ok(Math.abs(u.cost - (100 * 2 + 20 * 10) / 1e6) < 1e-12);

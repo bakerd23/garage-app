@@ -262,3 +262,12 @@ test('a model that stalls is given up on after a while and the next one answers'
     await assert.rejects(ai.stream({ messages: [{ role: 'user', content: 'y' }] }), e => e.code === 'timeout' && /took too long/.test(e.message));
   } finally { ai._timing.attemptMs = was; }
 });
+
+test('every request carries the tone rules: no nicknames like "Chief", no cheerleading', async () => {
+  mockFetch(MODELS, sse(textChunks('ok')), sse(textChunks('ok')));
+  await ai.stream({ system: 'You are the shop assistant.', messages: [{ role: 'user', content: 'x' }] });
+  await ai.stream({ messages: [{ role: 'user', content: 'y' }] });
+  const sys = gen().map(c => c.body.systemInstruction.parts[0].text);
+  assert.match(sys[0], /^You are the shop assistant\.\n\nTone for everything you write/);
+  assert.match(sys[1], /Never address him with a nickname[\s\S]*"Chief"/);
+});
