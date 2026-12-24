@@ -70,7 +70,13 @@ function track(model, u) {
 
 /* ---------- errors ---------- */
 export class AiError extends Error {
-  constructor(message, code, status) { super(message); this.code = code; this.status = status; }
+  constructor(message, code, status) { super(lockedText(message, code)); this.code = code; this.status = status; }
+}
+/** On his phone the settings are hidden, so messages that point to Settings point to the person who set it up instead. */
+function lockedText(message, code) {
+  let locked = false; try { locked = localStorage.getItem('garage-locked') === '1'; } catch { }
+  if (!locked || !/Settings/.test(message)) return message;
+  return code === 'quota' ? message.replace(/ If .*$/, '') : "The AI isn't working on this phone right now. Ask whoever set up the app to send the setup link again.";
 }
 function claudeFriendly(status, body) {
   const type = body?.error?.type, msg = body?.error?.message || '';
@@ -405,7 +411,7 @@ async function geminiStream({ model, system, messages, tools, tool_choice, max_t
   throw quotaError();
 }
 function quotaError() {
-  return new AiError('Today\'s free Gemini allowance is used up. It resets overnight (midnight Pacific time). If he\'s using it a lot, Claude can be switched on in Settings.', 'quota', 429);
+  return new AiError('Today\'s free Gemini allowance is used up. It resets overnight (midnight Pacific time). If this happens often, Claude can be switched on in Settings.', 'quota', 429);
 }
 
 /* ---------- shared helpers ---------- */

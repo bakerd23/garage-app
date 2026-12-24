@@ -10,12 +10,16 @@ export function toast(m) { $('#toast').textContent = m; clearTimeout(toastT); to
 export function status(m) { $('#status').textContent = m || ''; }
 export const veh = id => S.vehicles.find(v => v.id === id);
 export const vehicles = () => [...S.vehicles].sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || String(a.name).localeCompare(b.name));
-export const garageName = () => S.settings.garageName || "Dad's Garage";
+export const garageName = () => S.settings.garageName || "Rob's Garage";
+/** His phone, set up from a setup link: the AI and app settings are hidden; only the giver's browser shows them. */
+export const locked = () => { try { return localStorage.getItem('garage-locked') === '1'; } catch { return false; } };
+export const setterName = () => S.settings.giftFrom || 'whoever set up the app';
 export const thinking = t => `<span class="thinking"><span class="spin"></span>${esc(t)}</span>`;
 export const aiErrText = e => e?.message || 'Something went wrong reaching the AI. Try again.';
 /** Returns true if AI can run; otherwise shows a friendly message. */
 export function needKey(out) {
   if (hasKey()) return true;
+  if (locked()) { const m = `The AI isn't switched on on this phone yet. Ask ${setterName()} to send the setup link again.`; if (out) out.innerHTML = `<div class="nokey">${esc(m)}</div>`; else toast(m); return false; }
   const m = provider() === 'gemini' ? 'Add your free Gemini key in Settings to use this.' : 'Add your Anthropic API key in Settings to use this.';
   if (out) out.innerHTML = `<div class="nokey">${m} <a href="#settings">Open Settings</a></div>`; else toast(m);
   return false;

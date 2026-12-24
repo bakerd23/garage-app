@@ -29,7 +29,7 @@ test('seed data, a guided tour on first open, and no-key prompts', async ({ page
   await page.goto('/');
   // First open: a walkthrough of the features, not a note.
   await expect(page.locator('#tour')).toBeVisible();
-  await expect(page.locator('#tourT')).toHaveText("Welcome to Dad's Garage");
+  await expect(page.locator('#tourT')).toHaveText("Welcome to Rob's Garage");
   await page.click('#tourNext');
   await expect(page.locator('#tourT')).toHaveText('Every car has its own page');
   await expect(page.locator('#tourX')).toContainText('Arnold, Eastwood, Golfball, Frenchy, Zorro and Inglewood');
@@ -45,7 +45,7 @@ test('seed data, a guided tour on first open, and no-key prompts', async ({ page
     await page.click('#tourNext');
     await expect(page.locator('#tourT')).not.toHaveText(t);
   }
-  expect(titles).toContain('FORScan logs'); expect(titles).toContain('Hands-free jobs'); expect(titles).toContain('See and edit what it knows');
+  expect(titles).toContain('FORScan logs'); expect(titles).toContain('Hands-free jobs'); expect(titles).toContain('See and edit what it knows'); expect(titles).toContain('Setup guide');
   await page.click('#tourNext'); // Done
   await expect(page.locator('#tour')).toBeHidden(); await expect(page).toHaveURL(/#garage$/);
   await expect(page.locator('.carcard')).toHaveCount(6);
@@ -58,6 +58,8 @@ test('seed data, a guided tour on first open, and no-key prompts', async ({ page
   await expect(page.locator('#v-ask [data-nokey]')).toBeVisible();
   await expect(page.locator('#askSend')).toBeDisabled();
   await page.reload(); await page.waitForFunction(() => window.__garage?.ready); await expect(page.locator('#tour')).toBeHidden(); // only once
+  await page.goto('/#settings'); await page.click('#tourSet'); await expect(page.locator('#tour')).toBeVisible(); await page.click('#tourSkip'); await expect(page.locator('#tour')).toBeHidden();
+  await page.reload(); await page.waitForFunction(() => window.__garage?.ready); await expect(page.locator('#tour')).toBeHidden(); // a replay doesn't bring it back on open
   await page.goto('/#about'); await page.click('#tourAbout'); await expect(page.locator('#tour')).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('#tour')).toBeHidden();
   expect(errors).toEqual([]);
 });
@@ -71,7 +73,7 @@ test('a garage set up before the car facts were known picks them up, keeping his
     const old = { Arnold: { color: '#2f3e4e' }, Eastwood: { year: 2012, color: '#8a1e1e' }, Golfball: { year: 2004, color: '#e9e7e1' }, Frenchy: { year: '', color: '#b9b09a' }, Zorro: { year: '' }, Inglewood: { name: 'Englewood', year: '', color: '#123456' } };
     for (const v of S.vehicles) await db.put('vehicles', { ...v, ...old[v.name] });
     const { seedRev, ...rest } = S.settings;
-    await db.put('settings', { ...rest, giftMessage: rest.giftMessage.replace('Inglewood', 'Englewood') });
+    await db.put('settings', { ...rest, giftMessage: rest.giftMessage.replace('Inglewood', 'Englewood'), garageName: "Dad's Garage" });
   });
   await page.reload();
   await page.waitForFunction(() => window.__garage?.ready && window.__garage.S.ready);
@@ -81,8 +83,26 @@ test('a garage set up before the car facts were known picks them up, keeping his
     Frenchy: [2015, '#f2c318'], Zorro: [2013, '#1c1c1c'], Inglewood: [2011, '#123456'],
   });
   const st = await page.evaluate(() => window.__garage.S.settings);
-  expect(st.seedRev).toBe(3);
+  expect(st.seedRev).toBe(4); expect(st.garageName).toBe("Rob's Garage");
   expect(st.giftMessage).toContain('Zorro and Inglewood each');
   expect(st.giftMessage).not.toContain('Englewood');
+  expect(errors).toEqual([]);
+});
+
+test('setup guide: what can be added, with live counts, and nothing required up front', async ({ page }) => {
+  const errors = await boot(page);
+  await expect(page.locator('#guideCard')).toBeVisible();
+  await expect(page.locator('#brandName')).toHaveText("Rob's Garage");
+  await page.click('#guideCard'); await expect(page).toHaveURL(/#guide$/);
+  await expect(page.locator('.gstep h3')).toHaveText(['Car details', 'Past repairs and maintenance', 'Tools on hand', 'When things were last done', 'Things the AI should know', 'A baseline FORScan log', "Owner's manuals"]);
+  await expect(page.locator('#g-history .gstat')).toHaveText('Nothing logged yet');
+  await expect(page.locator('#g-tools .gstat')).toHaveText('5 tools listed');
+  await expect(page.locator('#g-cars .gstat')).toHaveText('Mileage set on 0 of 6 cars');
+  // Adding something later updates the guide.
+  await page.click('#g-tools a'); await expect(page).toHaveURL(/#tools$/);
+  await page.fill('#tf-name', 'Fuel pressure gauge'); await page.click('#toolForm button');
+  await page.goto('/#guide'); await expect(page.locator('#g-tools .gstat')).toHaveText('6 tools listed');
+  // The car button opens that car's profile, where mileage goes.
+  await page.click('#g-cars a'); await expect(page.locator('[data-pane="profile"]')).toBeVisible(); await expect(page).toHaveURL(/#car-[^~]+$/);
   expect(errors).toEqual([]);
 });

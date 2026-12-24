@@ -41,7 +41,6 @@ nav a.on{border-bottom-color:var(--yel)}
 #status{font-size:14px;text-align:center;background:var(--yel);color:#151515;padding:4px 12px}
 #status:empty{display:none}
 /* garage */
-.gift{background:var(--panel);border-left:0;padding:14px 16px;border-radius:6px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
 .hero{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .cars{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px}
 .carcard{display:block;text-decoration:none;background:var(--panel);border-radius:6px;padding:14px 16px 16px;border:2px solid transparent}
@@ -260,3 +259,20 @@ dialog.wide{width:min(720px,96vw)}
 .pidlist{margin:0;padding-left:18px}.pidlist li{margin-bottom:4px}
 .xyl{display:flex;gap:6px;align-items:center;color:var(--ink)}
 #fsTrend tr.cur td{font-weight:700}
+
+/* his phone: app settings hidden */
+.lock-only{display:none!important}
+body.locked .lock-only{display:grid!important}
+body.locked .giver-only{display:none!important}
+/* setup guide */
+.guidecard{border-left-color:var(--red)}
+.guide{display:grid;gap:12px;margin-top:16px}
+.gstep{display:grid;grid-template-columns:auto 1fr auto;gap:6px 14px;align-items:start;background:var(--panel);border-radius:8px;padding:14px 18px}
+.gstep .gi{font-size:26px;line-height:1.1}
+.gstep h3{margin:0;font:700 20px var(--cond)}
+.gstep p{margin:4px 0 0}
+.gstep ul{margin:6px 0 0;padding-left:20px}
+.gstep .gact{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.gstep .gstat{font-weight:600}
+.gstep .gstat.none{color:var(--mute)}
+@media(max-width:640px){.gstep{grid-template-columns:auto 1fr}.gstep .gact{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}}

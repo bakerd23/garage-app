@@ -1,4 +1,4 @@
-# Dad's Garage
+# Rob's Garage
 
 A garage app for a home mechanic, built as a Christmas present. It keeps every car's manuals, records and specs on your phone, and puts AI to work as a shop assistant, diagnostician and co-pilot. The AI runs on **Google's Gemini for free** by default, with Anthropic's Claude available as a paid upgrade in Settings. The point is that the AI does the paperwork: you upload a manual, take a photo, say what you did, or plug in an OBD adapter, and the app files it.
 

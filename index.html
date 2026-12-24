@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Dad's Garage</title>
+<title>Rob's Garage</title>
 <meta name="description" content="A garage app for a home mechanic: AI shop assistant, owner's manuals that set up each car, live OBD-II with an AI co-pilot, a diagnostic workbench, hands-free job mode, an engine sound analyzer and FORScan log plotting.">
 <meta name="theme-color" content="#c8231b">
 <link rel="manifest" href="manifest.webmanifest">
@@ -18,7 +18,7 @@
 </head>
 <body>
 <header class="top"><div class="topin">
-  <a class="brand" href="#garage"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22l3-7c1-2 2-3 4-3h10c2 0 3 1 4 3l3 7v5h-4v-2H8v2H4z" fill="#fff"/><circle cx="9.5" cy="20.5" r="2" fill="#c8231b"/><circle cx="22.5" cy="20.5" r="2" fill="#c8231b"/></svg><span id="brandName">Dad's Garage</span></a>
+  <a class="brand" href="#garage"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 22l3-7c1-2 2-3 4-3h10c2 0 3 1 4 3l3 7v5h-4v-2H8v2H4z" fill="#fff"/><circle cx="9.5" cy="20.5" r="2" fill="#c8231b"/><circle cx="22.5" cy="20.5" r="2" fill="#c8231b"/></svg><span id="brandName">Rob's Garage</span></a>
   <nav aria-label="Sections">
     <a href="#garage" data-v="garage">Garage</a><a href="#ask" data-v="ask">Ask</a><a href="#memory" data-v="memory">Memory</a><a href="#diagnose" data-v="diagnose">Diagnose</a><a href="#job" data-v="job">Jobs</a><a href="#live" data-v="live">Live OBD</a><a href="#sound" data-v="sound">Sound</a><a href="#forscan" data-v="forscan">FORScan</a><a href="#manuals" data-v="manuals">Manuals</a><a href="#log" data-v="log">Log</a><a href="#tools" data-v="tools">Tools</a><a href="#settings" data-v="settings">Settings</a><a href="#about" data-v="about">About</a>
   </nav>
@@ -28,7 +28,6 @@
 <main>
 <!-- GARAGE -->
 <section id="v-garage" class="band"><div class="wrap">
-  <div class="gift" id="giftLine" hidden><span id="giftText"></span><a href="#about" class="small">Read the note</a></div>
   <div class="hero">
     <div><h1 id="garageTitle">The fleet</h1><div class="mute" id="garageSub">Loading vehicles…</div></div>
     <div class="row"><button class="pri" id="gSnap">Snap a photo</button><a class="btn" href="#diagnose">Diagnose a problem</a></div>
@@ -48,6 +47,7 @@
     <div id="briefOut" class="small mute"><span class="ainame">Gemini</span> reads every car's schedule, history and recent flags and tells you what matters this week.</div>
   </div>
   <a class="memcard" id="memCard" href="#memory"><span class="memicon" aria-hidden="true">🧠</span><div><b>Garage memory</b> <span class="chip" id="memCardN"></span><div class="small" id="memCardTxt"></div></div><span class="small memgo">See what it knows ›</span></a>
+  <a class="memcard guidecard" id="guideCard" href="#guide"><span class="memicon" aria-hidden="true">📋</span><div><b>Setup guide</b> <span class="chip" id="guideCardN"></span><div class="small" id="guideCardTxt"></div></div><span class="small memgo">What you can add ›</span></a>
   <div class="cars" id="cars"></div>
   <div class="cols">
     <div><h2>Due next</h2><div class="list" id="dueList"></div></div>
@@ -412,9 +412,20 @@
 </div></section>
 
 <!-- SETTINGS -->
+<!-- SETUP GUIDE -->
+<section id="v-guide" class="band" hidden><div class="wrap" style="max-width:900px">
+  <h1 style="margin-bottom:6px">Setup guide</h1>
+  <p class="mute" style="margin-top:0">What you can put in the app, and why each part helps. None of it needs to happen at once: the AI works with whatever is here and gets more specific as more is added. Come back whenever you remember a repair or find a tool.</p>
+  <div class="guide" id="guideList"></div>
+</div></section>
+
 <section id="v-settings" class="band" hidden><div class="wrap" style="max-width:900px">
   <h1 style="margin-bottom:16px">Settings</h1>
-  <div class="card" style="display:grid;gap:10px">
+  <div class="card lock-only" style="display:grid;gap:8px;margin-bottom:16px">
+    <h2 style="margin:0">AI</h2>
+    <p style="margin:0" id="lockAi"></p>
+  </div>
+  <div class="card giver-only" style="display:grid;gap:10px">
     <h2 style="margin:0">AI</h2>
     <label>AI service<select id="provSel"><option value="gemini">Google Gemini (free)</option><option value="claude">Anthropic Claude (paid, pay per use)</option></select></label>
     <div id="provHelpGemini" class="small" style="display:grid;gap:6px">
@@ -432,7 +443,7 @@
     <div class="usage" id="usage"></div>
     <div class="row"><button class="ghost" id="usageReset">Reset counter</button></div>
   </div>
-  <div class="card" style="display:grid;gap:10px;margin-top:16px" id="sendCard">
+  <div class="card giver-only" style="display:grid;gap:10px;margin-top:16px" id="sendCard">
     <h2 style="margin:0">Send the app to Dad</h2>
     <p class="small" style="margin:0">Makes one link to text to his phone. Tapping it opens the garage with the AI already turned on and your name on the gift note, and the owner's manuals download by themselves. Nothing needs doing on his phone beforehand.</p>
     <label>Sign the note as<input id="sendFrom" placeholder="Your name"></label>
@@ -453,19 +464,25 @@
   </div>
   <div class="card" style="display:grid;gap:10px;margin-top:16px">
     <h2 style="margin:0">Look and voice</h2>
-    <div class="row"><button id="tourSet">Replay the app tour</button></div>
+    <div class="row"><button id="tourSet">Replay the app tour</button><a class="btn" href="#guide">Setup guide</a></div>
     <label>Theme<select id="themeSel"><option value="">Match the phone</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     <label>Read-aloud voice<select id="voiceSel"></select></label>
     <div class="small mute" id="voiceInfo"></div>
   </div>
   <div class="card" style="margin-top:16px">
+    <h2>Money saved</h2>
+    <form id="rateForm" class="row" style="margin-top:8px;align-items:end">
+      <label style="flex:1 1 240px">Shop labor rate, $/hr (used to estimate what doing it yourself saved)<input id="sf-rate" inputmode="decimal"></label>
+      <button class="pri">Save</button>
+    </form>
+  </div>
+  <div class="card giver-only" style="margin-top:16px">
     <h2>Gift note and garage name</h2>
     <form id="setForm" style="display:grid;gap:10px;margin-top:8px">
       <label>Garage name<input id="sf-name"></label>
       <label>Note title<input id="sf-title"></label>
       <label>Note<textarea id="sf-msg" style="min-height:160px"></textarea></label>
       <label>From<input id="sf-from" placeholder="Sign it"></label>
-      <label>Shop labor rate for "money saved" ($/hr)<input id="sf-rate" inputmode="decimal"></label>
       <button class="pri" style="justify-self:start">Save</button>
     </form>
   </div>

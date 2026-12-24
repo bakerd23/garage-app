@@ -1,7 +1,7 @@
 // Guided tour: on first open, walks through every part of the app, spotlighting the real controls on each page.
 // Replay it any time from About or Settings.
 import { S } from './db.js';
-import { $, vehicles, garageName } from './core.js';
+import { $, vehicles, garageName, locked, setterName } from './core.js';
 import { esc } from './util.js';
 import * as ai from './ai.js';
 
@@ -10,7 +10,7 @@ const steps = () => {
   const ns = vehicles().map(v => v.name), cars = ns.length > 1 ? ns.slice(0, -1).join(', ') + ' and ' + ns[ns.length - 1] : ns[0] || 'your cars';
   const from = S.settings.giftFrom;
   return [
-    { title: `Welcome to ${garageName()}`, text: `A two-minute tour of what this app does. Tap <b>Next</b> to walk through it, or skip and come back to it any time from the About page.${from ? `<br><span class="mute">Set up for you by ${esc(from)}.</span>` : ''}` },
+    { title: `Welcome to ${garageName()}`, text: `A two-minute tour of what this app does. Tap <b>Next</b> to walk through it, or skip it. It only shows this once; replay it any time from Settings or the About page.${from ? `<br><span class="mute">Set up for you by ${esc(from)}.</span>` : ''}` },
     { view: 'garage', sel: '#cars', title: 'Every car has its own page', text: `${esc(cars)} are already set up. Tap a car for its maintenance schedule, a spec sheet read out of its owner's manual (oil, capacities, tire pressures, bulbs, with page numbers), its full history and an AI forecast of what's likely to wear out next.` },
     { view: 'garage', sel: '#memCard', title: 'It remembers', text: `Most AI chatbots forget everything when you close them. This one doesn't. Every conversation, repair, diagnosis and FORScan review is saved on this phone, and the AI writes down what matters (readings, parts, what was ruled out, what you planned). It reads those memories before every answer, so you never explain a car's story twice.` },
     { view: 'garage', sel: '#brief', title: 'A daily briefing', text: `Each day the AI looks over every car's schedule, history and open problems and tells you what matters this week, plus a seasonal tip.` },
@@ -25,7 +25,8 @@ const steps = () => {
     { view: 'manuals', sel: '#manList', title: 'Owner\'s manuals', text: `The owner's manual for every car is here, every page searchable. The assistant uses them to answer and cites the page; yellow page links open the manual right there.` },
     { view: 'log', sel: '#qfText', title: 'Logging work takes one sentence', text: `Say what you did ("front pads on Zorro at 98,450, Motorcraft pads $64") or snap the receipt, and the AI fills in the entry. Logged work updates the maintenance schedule.` },
     { view: 'memory', sel: '#memAdd', title: 'See and edit what it knows', text: `The Memory page lists everything it remembers about each car and where each memory came from. Tell it something to remember, fix anything it got wrong, or search every past conversation and repair.` },
-    { title: 'That\'s the tour', text: `${ai.hasKey() ? 'The AI is switched on and ready.' : 'Add an AI key in Settings to switch on the AI features.'} A good first try: open the shop assistant and ask about a car. You can replay this tour from the About page.` },
+    { view: 'guide', sel: '#guideList', title: 'Setup guide', text: `This page shows what can go into the app (past repairs, tools, car details, things the AI should know) and how much is in so far. Nothing has to be entered today: add things as you remember them, and the AI uses whatever is here. It's on the garage page any time.` },
+    { title: 'That\'s the tour', text: `${ai.hasKey() ? 'The AI is switched on and ready.' : locked() ? `The AI isn't switched on yet. Ask ${esc(setterName())} to send the setup link again.` : 'Add an AI key in Settings to switch on the AI features.'} A good first try: open the shop assistant and ask about a car. Replay this tour any time from Settings or the About page.` },
   ];
 };
 

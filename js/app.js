@@ -5,7 +5,7 @@ import { esc, today, fmtDay, num, mi, money, money2, uid, ymm, okColor, remStatu
 import * as ai from './ai.js';
 import { md } from './md.js';
 import { decodeVin } from './vin.js';
-import { $, $$, toast, status, veh, vehicles, garageName, thinking, aiErrText, needKey, historyFor, maintenanceFor, openDlg, initDlg, fld, carPic, fillVSel, initMics, canSpeak, canDictate, pickVoice, vehLine, specsText } from './core.js';
+import { $, $$, toast, status, veh, vehicles, garageName, thinking, aiErrText, needKey, historyFor, maintenanceFor, openDlg, initDlg, fld, carPic, fillVSel, initMics, canSpeak, canDictate, pickVoice, vehLine, specsText, locked, setterName } from './core.js';
 import * as ask from './ask.js';
 import * as manuals from './manuals.js';
 import { relayCode } from './catalog.js';
@@ -18,6 +18,7 @@ import * as snap from './snap.js';
 import * as memory from './memory.js';
 import * as memView from './memory-view.js';
 import { startTour, maybeTour } from './tour.js';
+import * as guide from './guide.js';
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -50,7 +51,7 @@ const SEED_FIXES = [
   { rev: 3, name: 'Englewood', was: { year: '' }, set: { year: 2011 } },
   { rev: 3, name: 'Englewood', was: { name: 'Englewood' }, set: { name: 'Inglewood' } },
 ];
-const SEED_REV = 3;
+const SEED_REV = 4;
 
 async function fixSeed() {
   if (!S.settings.seeded || (S.settings.seedRev || 1) >= SEED_REV) return;
@@ -64,6 +65,7 @@ async function fixSeed() {
   }
   const st = { ...S.settings, id: 'main', seedRev: SEED_REV };
   // The gift note names the cars: correct the Taurus's spelling if the note still has the original wording.
+  if (from < 4 && st.garageName === "Dad's Garage") st.garageName = "Rob's Garage";
   if (from < 3 && st.giftMessage) st.giftMessage = st.giftMessage.replace('Zorro and Englewood each', 'Zorro and Inglewood each');
   await db.put('settings', st);
 }
@@ -72,29 +74,30 @@ async function seed() {
   if (S.vehicles.length || S.settings.seeded) return fixSeed();
   let i = 0; for (const v of SEED) await db.put('vehicles', { ...v, id: uid(), order: i++ });
   for (const name of SEED_TOOLS) await db.put('tools', { id: uid(), name, kind: 'own' });
-  await db.put('settings', { id: 'main', seeded: true, garageName: "Dad's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120, seedRev: SEED_REV });
+  await db.put('settings', { id: 'main', seeded: true, garageName: "Rob's Garage", giftTitle: GIFT_TITLE, giftMessage: GIFT_MSG, giftFrom: '', laborRate: 120, seedRev: SEED_REV });
 }
 
 /* ---------- routing ---------- */
-const VIEWS = ['garage', 'car', 'log', 'ask', 'diagnose', 'job', 'live', 'sound', 'forscan', 'manuals', 'memory', 'tools', 'settings', 'about'];
-const MOD = { ask, manuals, forscan, live, diagnose: workbench, job, sound, memory: memView };
+const VIEWS = ['garage', 'car', 'log', 'ask', 'diagnose', 'job', 'live', 'sound', 'forscan', 'manuals', 'memory', 'tools', 'guide', 'settings', 'about'];
+const MOD = { ask, manuals, forscan, live, diagnose: workbench, job, sound, memory: memView, guide };
 export const cur = { v: 'garage', arg: null };
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)) || 'garage'; let v = h, arg = null;
-  if (h.startsWith('car-')) { v = 'car'; arg = h.slice(4); }
+  const h = decodeURIComponent(location.hash.slice(1)) || 'garage'; let v = h, arg = null, tab = null;
+  if (h === 'giver') { unlock(); return; }
+  if (h.startsWith('car-')) { v = 'car'; [arg, tab] = h.slice(4).split('~'); if (tab) history.replaceState(null, '', '#car-' + arg); }
   if (!VIEWS.includes(v)) v = 'garage';
   const changed = cur.v !== v || cur.arg !== arg; const prev = cur.v; cur.v = v; cur.arg = arg;
   $$('main>section').forEach(s => s.hidden = s.id !== 'v-' + v);
   $$('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === (v === 'car' ? 'garage' : v)));
   if (changed) { if (prev !== v) MOD[prev]?.leave?.(); onEnter[v]?.(arg); MOD[v]?.enter?.(arg); window.scrollTo(0, 0); $('nav a.on')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); }
+  if (tab && v === 'car') setCarTab(tab);
   render();
 }
 const onEnter = {};
 function render() {
   fillVSel();
   $('#brandName').textContent = garageName();
-  const st = S.settings; $('#giftLine').hidden = !st.giftMessage;
-  $('#giftText').textContent = (st.giftTitle || 'A gift') + (st.giftFrom ? ' from ' + st.giftFrom : '');
+  document.body.classList.toggle('locked', locked());
   refreshAi();
   ({ garage: renderGarage, car: renderCar, log: renderLog, tools: renderTools, settings: renderSettings, about: renderAbout })[cur.v]?.();
   MOD[cur.v]?.render?.(cur.arg);
@@ -103,7 +106,8 @@ export const rerender = render;
 function refreshAi() {
   const k = ai.hasKey();
   $$('.ainame').forEach(e => e.textContent = ai.name());
-  $$('[data-nokey]').forEach(e => e.hidden = k);
+  const lockMsg = `The AI isn't switched on on this phone yet. Ask ${setterName()} to send the setup link again.`;
+  $$('[data-nokey]').forEach(e => { e.hidden = k; if (!k && locked()) e.textContent = lockMsg; });
   $('#askSend').disabled = !k;
 }
 
@@ -131,7 +135,7 @@ function renderGarage() {
   $('#figs').innerHTML = [[money(spent), `Spent on parts in ${yr}`], [ys.length, `Jobs done in ${yr}`], [money(hrs * rate), `Shop labor saved (est. at $${rate}/hr)`], [S.sessions.filter(x => x.kind === 'diag').length, 'Diagnostic sessions']].map(([n, l]) => `<div class="fig"><div class="n">${esc(n)}</div><div class="mute">${esc(l)}</div></div>`).join('');
   const per = vs.map(v => ({ v, c: S.services.filter(s => s.vehicleId === v.id).reduce((a, s) => a + (+s.cost || 0), 0) })), max = Math.max(1, ...per.map(p => p.c));
   $('#costBars').innerHTML = per.some(p => p.c) ? per.map(p => `<div class="costbar"><span>${esc(p.v.name)}</span><span><i style="width:${(p.c / max * 100).toFixed(1)}%;background:${okColor(p.v.color)};outline:1px solid var(--line)"></i></span><span>${money(p.c)}</span></div>`).join('') : '<p class="mute small">Appears once jobs with costs are logged.</p>';
-  renderMemCard();
+  renderMemCard(); guide.renderCard();
   briefAuto();
 }
 function renderMemCard() {
@@ -176,7 +180,7 @@ async function runBrief() {
     let text = '';
     await ai.stream({
       model: ai.modelFor('quick'), max_tokens: 500,
-      system: `You write a short morning briefing for a home mechanic (an engineer) who keeps the family's cars running. Plain, warm, specific. Markdown: one opening sentence, then 3-5 bullets, most important first. Mention cars by nickname in **bold**. Include one seasonal tip for ${month} (he's in the northern US). If something remembered (an open problem, a planned repair) matters this week, mention it. If records are sparse, suggest one high-value thing to set up (like uploading a manual). No preamble, under 120 words.`,
+      system: `You write a short morning briefing for a home mechanic (an engineer) who keeps the family's cars running. Plain, direct and specific, no fluff. Markdown: one opening sentence, then 3-5 bullets, most important first. Mention cars by nickname in **bold**. Include one seasonal tip for ${month} (he's in the northern US). If something remembered (an open problem, a planned repair) matters this week, mention it. If records are sparse, suggest one high-value thing to set up (like uploading a manual). No preamble, under 120 words.`,
       messages: [{ role: 'user', content: `Today is ${today()}.\nFleet:\n${fleet}` }],
       onText: t => { text = t; out.innerHTML = md(t); },
     });
@@ -360,7 +364,9 @@ async function toolPhoto(e) {
 /* ---------- settings ---------- */
 let setFilled = false;
 async function renderSettings() {
-  await renderAiSettings();
+  $('#lockAi').textContent = ai.hasKey() ? `Switched on and ready. ${setterName() === 'whoever set up the app' ? 'It was set up for you' : setterName() + ' set it up'}, and looks after it.` : `Not switched on yet on this phone. Ask ${setterName()} to send the setup link again.`;
+  if (locked()) { if (!setFilled && S.ready) { setFilled = true; $('#sf-rate').value = S.settings.laborRate || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; } }
+  else await renderAiSettings();
   if (!setFilled && S.ready) { setFilled = true; const s = S.settings; $('#sf-name').value = s.garageName || ''; $('#sf-title').value = s.giftTitle || ''; $('#sf-msg').value = s.giftMessage || ''; $('#sf-from').value = s.giftFrom || ''; $('#sf-rate').value = s.laborRate || ''; $('#sendFrom').value = s.giftFrom || ''; $('#themeSel').value = localStorage.getItem('garage-theme') || ''; }
   const vs = $('#voiceSel');
   if (canSpeak && vs.options.length <= 1) { const voices = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); vs.innerHTML = '<option value="">Default voice</option>' + voices.map(v => `<option>${esc(v.name)}</option>`).join(''); vs.value = localStorage.getItem('garage-voice') || ''; }
@@ -476,6 +482,7 @@ function bind() {
     $('#bkMsg').innerHTML = thinking(pack ? 'Adding manuals…' : 'Restoring…');
     try { const r = await db.importBackup(text); $('#bkMsg').textContent = r.pack ? db.packMessage(r.pack) : `Restored ${r.vehicles} vehicles, ${r.services} log entries, ${r.manuals} manuals and ${r.blobs} files.`; setFilled = false; render(); } catch (err) { $('#bkMsg').textContent = err.message; }
   });
+  $('#rateForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', laborRate: num($('#sf-rate').value) || null }); toast('Saved'); });
   $('#setForm').addEventListener('submit', async e => { e.preventDefault(); await db.put('settings', { ...S.settings, id: 'main', garageName: $('#sf-name').value.trim(), giftTitle: $('#sf-title').value.trim(), giftMessage: $('#sf-msg').value.trim(), giftFrom: $('#sf-from').value.trim(), laborRate: num($('#sf-rate').value) || 120 }); toast('Saved'); });
   $('#tourAbout').onclick = startTour; $('#tourSet').onclick = startTour;
   $('#fab').onclick = () => snap.openSnap();
@@ -504,6 +511,11 @@ export function setupLink({ key, provider, from, code }) {
   const d = { v: 1 }; if (key) { d.p = provider; d.k = key; } if (from) d.f = from; if (code) d.r = code;
   return location.origin + location.pathname.replace(/index\.html$/, '') + '#setup=' + b64u(JSON.stringify(d));
 }
+/** #giver: shows the AI and app settings again on a phone that a setup link locked. */
+function unlock() {
+  localStorage.removeItem('garage-locked'); history.replaceState(null, '', location.pathname + location.search + '#settings');
+  toast('App settings are showing on this device.'); route();
+}
 /** Reads a setup link once, applies it, and takes it out of the address bar so the key isn't left in view. */
 async function applySetup() {
   const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)/); if (!m) return;
@@ -511,6 +523,7 @@ async function applySetup() {
   let d; try { d = JSON.parse(unb64u(m[1])); } catch { return toast('That setup link looks damaged. Ask for a new one.'); }
   if (d.k && ai.PROVIDERS[d.p]) { ai.setProvider(d.p); ai.setKey(d.k, d.p); }
   if (d.r) localStorage.setItem('garage-relay-code', String(d.r));
+  if (d.g) localStorage.removeItem('garage-locked'); else localStorage.setItem('garage-locked', '1');
   if (d.f && S.ready) await db.put('settings', { ...S.settings, id: 'main', giftFrom: String(d.f).slice(0, 80) });
 }
 

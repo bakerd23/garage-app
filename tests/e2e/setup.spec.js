@@ -48,6 +48,15 @@ test('the setup link turns on the AI, signs the note, brings the manuals code an
   expect(await page.evaluate(() => ['garage-ai-provider', 'garage-gemini-key', 'garage-relay-code'].map(k => localStorage.getItem(k)))).toEqual(['gemini', GEMINI_TEST_KEY, CODE]);
   await page.click('#tourSkip');
   await page.goto('/#ask'); await expect(page.locator('#askSend')).toBeEnabled();
+  // His phone shows the car things but not the AI or app settings.
+  await page.goto('/#settings');
+  await expect(page.locator('#lockAi')).toHaveText('Switched on and ready. Your kid set it up, and looks after it.');
+  for (const sel of ['#provSel', '#keyIn', '#modelSel', '#sendCard', '#sf-name', '#sf-msg']) await expect(page.locator(sel)).toBeHidden();
+  for (const sel of ['#bkExport', '#tourSet', '#sf-rate', '#themeSel']) await expect(page.locator(sel)).toBeVisible();
+  // A broken key there points to the person who set it up, not to settings he can't see.
+  expect(await page.evaluate(async () => { const ai = await import('./js/ai.js'); return new ai.AiError('Your Google AI Studio key was rejected. Check it in Settings.', 'auth').message; })).not.toContain('Settings');
+  // #giver shows the settings again on that device.
+  await page.goto('/#giver'); await expect(page).toHaveURL(/#settings$/); await expect(page.locator('#keyIn')).toBeVisible();
   // A damaged link is harmless.
   await page.goto('/#setup=@@@'); await page.reload();
   await page.waitForFunction(() => window.__garage?.ready);
