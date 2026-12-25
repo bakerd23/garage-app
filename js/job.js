@@ -5,7 +5,7 @@ import { S } from './db.js';
 import * as ai from './ai.js';
 import { md, plain } from './md.js';
 import { esc, today, uid, fmtDay } from './util.js';
-import { $, toast, veh, thinking, aiErrText, needKey, historyFor, ownedTools, vehLine, specsText, canSpeak, canDictate, speak, stopSpeaking, newRecognizer } from './core.js';
+import { $, toast, veh, thinking, aiErrText, needKey, historyFor, ownedTools, vehLine, specsText, canSpeak, canDictate, speak, stopSpeaking, newRecognizer, endRecognizer } from './core.js';
 import * as memory from './memory.js';
 import { searchManuals } from './manuals.js';
 
@@ -85,8 +85,8 @@ function stopRunner() { running = false; stopSpeaking(); stopListen(); $('#jobRu
 /* speech recognition: continuous, paused while speaking so it doesn't hear itself */
 let listenWanted = false, paused = false;
 function startListen() { listenWanted = true; paused = false; openRec(); }
-function stopListen() { listenWanted = false; try { rec?.stop(); } catch { } rec = null; setListen(false); }
-function pauseListen() { paused = true; try { rec?.stop(); } catch { } }
+function stopListen() { listenWanted = false; endRecognizer(rec); rec = null; setListen(false); }
+function pauseListen() { paused = true; endRecognizer(rec); }
 function resumeListen() { paused = false; if (listenWanted && running && !rec) openRec(); }
 function setListen(on) { $('#jrDot').classList.toggle('on', on); $('#jrListen').textContent = on ? 'Listening' : canDictate ? 'Paused' : 'Voice control not supported here'; }
 function openRec() {

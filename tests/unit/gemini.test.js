@@ -263,6 +263,22 @@ test('a model that stalls is given up on after a while and the next one answers'
   } finally { ai._timing.attemptMs = was; }
 });
 
+test('an overloaded model that never starts answering is skipped quickly; if all are slow the first is asked again for longer', async () => {
+  const was = { ...ai._timing }; Object.assign(ai._timing, { firstMs: 40, heavyMs: 40, againMs: 2000 }); ai._busy.clear();
+  const silent = () => new Promise((_, rej) => calls.at(-1).init.signal.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
+  try {
+    mockFetch(MODELS, silent, sse(textChunks('quick one')));
+    assert.equal(ai.textOf(await ai.stream({ messages: [{ role: 'user', content: 'x' }] })), 'quick one'); assert.notEqual(gen()[1].model, gen()[0].model);
+    ai._busy.clear(); mockFetch(MODELS, sse(textChunks('ok'))); await ai.stream({ messages: [{ role: 'user', content: 'x' }] });
+    const n = (await ai.geminiModels()).length; let asked = 0, answered = false; ai._busy.clear();
+    mockFetch(MODELS, ...Array.from({ length: n + 3 }, () => () => { asked++; const m = calls.at(-1).url; if (calls.filter(c => c.url === m).length === 2) { answered = true; return sse(textChunks('slow but fine')); } return silent(); }));
+    assert.equal(ai.textOf(await ai.stream({ messages: [{ role: 'user', content: 'x' }] })), 'slow but fine'); assert.ok(answered && asked > 2);
+    // A connection that fails at once is still reported as a connection problem.
+    ai._busy.clear(); mockFetch(MODELS, () => { throw new TypeError('Load failed'); });
+    await assert.rejects(ai.stream({ messages: [{ role: 'user', content: 'x' }] }), e => e.code === 'network');
+  } finally { Object.assign(ai._timing, was); ai._busy.clear(); }
+});
+
 test('every request carries the tone rules: no nicknames like "Chief", no cheerleading', async () => {
   mockFetch(MODELS, sse(textChunks('ok')), sse(textChunks('ok')));
   await ai.stream({ system: 'You are the shop assistant.', messages: [{ role: 'user', content: 'x' }] });

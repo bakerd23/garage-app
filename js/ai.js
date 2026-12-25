@@ -419,19 +419,24 @@ async function readGemini(res, model, onText) {
 }
 
 /** How long one model gets to answer before the next one is tried (free-tier models sometimes stall for minutes). */
-export const _timing = { attemptMs: 180e3 };
+// firstMs: how long a model gets to start answering before the next one is tried. Heavy requests (deep analysis, whole
+// spec sheets) think longer before the first word, so they get heavyMs. If every model is slow, the first two are asked
+// again with againMs, just under the 60 s after which an iPhone drops a silent request.
+export const _timing = { attemptMs: 180e3, firstMs: 12e3, heavyMs: 45e3, againMs: 55e3 };
 async function geminiStream({ model, system, messages, tools, tool_choice, max_tokens = 4096, signal, onText }) {
   const key = getKey('gemini'); if (!key) throw new AiError('Add your free Google AI Studio key in Settings to use the AI features.', 'no_key');
   const chain = await chainFor(model || modelFor(), signal);
   if (!chain.length) throw quotaError();
   const opts = { legacySchema: ls.get(GLEGACY) === '1', noMax: false };
+  const heavy = model === 'gemini:deep' || (tool_choice && tool_choice.type !== 'auto') || JSON.stringify(messages).length > 60000;
+  const queue = chain.map(m => ({ m, wait: heavy ? _timing.heavyMs : _timing.firstMs })); let again = 0;
   let lastErr = null;
-  for (const m of chain) {
+  for (const { m, wait, last } of queue) {
     for (let attempt = 0; attempt < 4; attempt++) {
       const body = toGeminiBody({ system, messages, tools, tool_choice, max_tokens }, opts);
       const ac = new AbortController(); let timedOut = false;
       const stop = () => ac.abort(); signal?.addEventListener('abort', stop, { once: true });
-      const timer = setTimeout(() => { timedOut = true; ac.abort(); }, _timing.attemptMs);
+      const giveUp = () => { timedOut = true; ac.abort(); }, sent = Date.now(); let timer = setTimeout(giveUp, Math.min(wait, _timing.attemptMs));
       const done = () => { clearTimeout(timer); signal?.removeEventListener('abort', stop); };
       const stalled = () => { done(); busy.set(m, Date.now()); lastErr = new AiError("Google's free AI took too long to answer. Try again in a few minutes.", 'timeout'); };
       let res;
@@ -440,11 +445,14 @@ async function geminiStream({ model, system, messages, tools, tool_choice, max_t
           method: 'POST', signal: ac.signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
         });
       } catch (e) {
-        if (timedOut) { stalled(); break; } // try the next model
+        if (timedOut || (e?.name !== 'AbortError' && Date.now() - sent > 10e3)) { // no answer yet, or the phone dropped a silent request: try the next model
+          stalled(); if (!last && again < 2) { again++; queue.push({ m, wait: _timing.againMs, last: true }); } break;
+        }
         done();
         if (e?.name === 'AbortError') throw new AiError('Stopped.', 'aborted');
         throw new AiError("Couldn't reach Google. Check the internet connection.", 'network');
       }
+      clearTimeout(timer); timer = setTimeout(giveUp, _timing.attemptMs); // it has started: let it finish
       if (res.ok) {
         try { const msg = await readGemini(res, m, onText); done(); return msg; }
         catch (e) { if (timedOut) { stalled(); break; } done(); if (signal?.aborted) throw new AiError('Stopped.', 'aborted'); throw e; }

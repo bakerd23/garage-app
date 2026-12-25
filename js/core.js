@@ -98,19 +98,32 @@ export function speak(text, { onend } = {}) {
 }
 export const stopSpeaking = () => { if (canSpeak) speechSynthesis.cancel(); };
 
+/** Stops listening for certain: stop() lets the last words arrive, but iPhones can ignore it and keep the microphone open, so abort() follows. */
+export function endRecognizer(rec) { try { rec?.stop(); } catch { } if (rec) setTimeout(() => { try { rec.abort(); } catch { } }, 800); }
+
 /** Wire every .mic button (data-for = textarea id) to dictation. */
 export function initMics() {
   let active = null;
+  const stop = () => { const a = active; if (!a) return; active = null; a.btn.classList.remove('live'); a.btn.textContent = 'Speak'; endRecognizer(a.rec); };
   document.addEventListener('click', e => {
     const b = e.target.closest('.mic'); if (!b) return; e.preventDefault();
-    if (active?.btn === b) { active.rec.stop(); return; }
-    active?.rec.stop();
+    if (active?.btn === b) { stop(); return; }
+    stop();
     const rec = newRecognizer({ continuous: true }); if (!rec) return;
-    const ta = $('#' + b.dataset.for), base = ta.value ? ta.value.replace(/\s*$/, ' ') : ''; let fin = '';
-    rec.onresult = ev => { let interim = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript + ' '; else interim += r[0].transcript; } ta.value = base + fin + interim; };
-    rec.onend = () => { b.classList.remove('live'); b.textContent = 'Speak'; if (active?.rec === rec) active = null; };
-    rec.onerror = ev => { if (ev.error === 'not-allowed') toast('Microphone permission was denied.'); };
+    const ta = $('#' + b.dataset.for), base = ta.value ? ta.value.replace(/\s*$/, ' ') : ''; let fin = '', wrote = ta.value;
+    const mine = () => active?.rec === rec;
+    rec.onresult = ev => {
+      if (ta.value !== wrote) { if (mine()) stop(); return; } // sent or edited meanwhile: don't write over it
+      let interim = ''; for (let i = ev.resultIndex; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) fin += r[0].transcript + ' '; else interim += r[0].transcript; }
+      ta.value = base + fin + interim; wrote = ta.value;
+    };
+    rec.onend = () => { if (mine()) stop(); };
+    rec.onerror = ev => {
+      if (mine() && ev.error !== 'no-speech') stop();
+      const m = { 'not-allowed': 'Microphone permission was denied.', 'service-not-allowed': 'Speech recognition is turned off on this device. The microphone key on the keyboard may still work.', 'audio-capture': 'No microphone was found.', network: 'Dictation needs an internet connection.' }[ev.error]; if (m) toast(m);
+    };
     try { rec.start(); active = { btn: b, rec }; b.classList.add('live'); b.textContent = 'Stop'; } catch { toast('The microphone is not available.'); }
   });
+  addEventListener('hashchange', stop); addEventListener('pagehide', stop); document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
   if (!canDictate) $$('.mic').forEach(b => b.hidden = true);
 }

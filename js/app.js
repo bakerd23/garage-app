@@ -23,7 +23,7 @@ import { scheduleFor } from './schedules.js';
 import * as sync from './sync.js';
 import * as setup from './setup.js';
 
-export const APP_VERSION = 13; // the number in sw.js
+export const APP_VERSION = 14; // the number in sw.js
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
