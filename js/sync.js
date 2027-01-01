@@ -19,7 +19,7 @@ export const setHooks = (f, g) => { status = f; onFile = g; };
 export const newCode = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
 
 class SyncError extends Error { constructor(kind, status) { super(kind); this.kind = kind; this.status = status; } }
-async function call(path, { method = 'GET', body, code = db.syncCode() } = {}) {
+export async function call(path, { method = 'GET', body, code = db.syncCode() } = {}) {
   let r;
   try { r = await fetch(relayBase().replace(/\/$/, '') + path, { method, body, headers: { Authorization: `Bearer ${relayCode()}.${code}`, ...(body ? { 'Content-Type': typeof body === 'string' ? 'application/json' : 'application/octet-stream' } : {}) }, signal: AbortSignal.timeout?.(timing.request * (body instanceof Blob ? 4 : 1)) }); }
   catch { throw new SyncError('offline'); }

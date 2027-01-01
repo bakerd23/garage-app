@@ -117,12 +117,17 @@ export async function delPages(manualId) {
 const urlCache = new Map();
 /** local: this device can fetch the file again by itself (an official manual), so sync leaves it alone. */
 export async function putBlob(blob, name = '', { local = false } = {}) { const id = 'b' + uid(); await putRaw('blobs', { id, blob, type: blob.type, name, size: blob.size, ...(local ? { local: 1 } : {}) }, { local }); return id; }
-export async function getBlob(id) { return (await get('blobs', id))?.blob || null; }
+/** A shop manual that came from another device is kept in the parts it arrived in (js/share.js), and read as one file. */
+export async function getBlob(id, whole = false) {
+  const r = await get('blobs', id); if (!r?.parts) return r?.blob || null;
+  const ps = []; for (const p of r.parts) { const b = (await get('blobs', p))?.blob; if (!b) return null; ps.push(b); }
+  const b = new Blob(ps, { type: r.type || '' }); return whole ? b : b.slice(0, r.size, r.type || '');
+}
 export async function blobUrl(id) {
   if (!id) return ''; if (urlCache.has(id)) return urlCache.get(id);
   const b = await getBlob(id); if (!b) return ''; const u = URL.createObjectURL(b); urlCache.set(id, u); return u;
 }
-export async function delBlob(id) { if (!id) return; urlCache.delete(id); const b = await get('blobs', id); await write('blobs', id, null, !!b && !b.local); }
+export async function delBlob(id) { if (!id) return; urlCache.delete(id); const b = await get('blobs', id); await write('blobs', id, null, !!b && !b.local); for (const p of b?.parts || []) await write('blobs', p, null, false); }
 
 /* ---------- sync's side of the database (js/sync.js) ---------- */
 export const outbox = () => all('outbox');
@@ -208,7 +213,7 @@ export async function exportBackup(onProgress = () => { }) {
   // A shop manual zip is hundreds of MB and he has the original file, so it stays out of the backup.
   const zips = S.manuals.filter(m => m.local), zid = new Set(zips.map(m => m.id)), zblob = new Set(zips.map(m => m.blobId));
   out.stores.manuals = out.stores.manuals.filter(m => !zid.has(m.id)); out.stores.pages = out.stores.pages.filter(p => !zid.has(p.manualId));
-  const blobs = (await all('blobs')).filter(b => !zblob.has(b.id)); let i = 0;
+  const blobs = (await all('blobs')).filter(b => !zblob.has(b.id) && !b.part && !b.parts); let i = 0;
   for (const b of blobs) { onProgress(++i / blobs.length); out.blobs.push({ id: b.id, type: b.type, name: b.name || '', data: await blobToBase64(b.blob) }); }
   return JSON.stringify(out);
 }

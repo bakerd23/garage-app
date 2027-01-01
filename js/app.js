@@ -8,6 +8,7 @@ import { decodeVin } from './vin.js';
 import { $, $$, toast, status, veh, vehicles, garageName, thinking, aiErrText, needKey, historyFor, maintenanceFor, openDlg, initDlg, fld, carPic, fillVSel, initMics, canSpeak, canDictate, pickVoice, vehLine, specsText, locked, setterName } from './core.js';
 import * as ask from './ask.js';
 import * as manuals from './manuals.js';
+import * as share from './share.js';
 import { relayCode } from './catalog.js';
 import * as forscan from './forscan-view.js';
 import * as live from './live.js';
@@ -23,7 +24,7 @@ import { scheduleFor } from './schedules.js';
 import * as sync from './sync.js';
 import * as setup from './setup.js';
 
-export const APP_VERSION = 16; // the number in sw.js
+export const APP_VERSION = 17; // the number in sw.js
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -625,7 +626,7 @@ async function start() {
   applyTheme(); if (canSpeak) { speechSynthesis.onvoiceschanged = () => pickVoice(localStorage.getItem('garage-voice') || ''); pickVoice(localStorage.getItem('garage-voice') || ''); }
   hydrate.observe(document.body, { childList: true, subtree: true });
   bind();
-  for (const m of [ask, manuals, forscan, live, workbench, job, sound, snap, memView]) m.init?.();
+  for (const m of [ask, manuals, share, forscan, live, workbench, job, sound, snap, memView]) m.init?.();
   let link = {}, broken = false;
   try {
     link = await setup.applySetup(); await db.openDb(); await db.load(); await seed(link.from);

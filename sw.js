@@ -2,11 +2,11 @@
 // at once with no signal or a bad one. A new VERSION is fetched in the background and used the next time the app opens.
 // Everything else (AI, sync, manuals) always goes to the network.
 // Bump VERSION (and APP_VERSION in js/app.js) whenever a file in SHELL changes; tests/unit/shell.test.js checks SHELL_HASH.
-const VERSION = 'garage-v16';
-const SHELL_HASH = '9356acef7e03';
+const VERSION = 'garage-v17';
+const SHELL_HASH = 'eb35743f99f9';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/core.js', 'js/db.js', 'js/ai.js', 'js/util.js', 'js/md.js', 'js/forscan.js', 'js/forscan-view.js', 'js/obd.js', 'js/live.js',
-  'js/dtc.js', 'js/vin.js', 'js/dsp.js', 'js/sound.js', 'js/ask.js', 'js/manuals.js', 'js/shopmanual.js', 'js/verify.js', 'js/workbench.js', 'js/job.js', 'js/snap.js', 'js/catalog.js', 'js/memory.js', 'js/memory-view.js', 'js/tour.js', 'js/guide.js', 'js/schedules.js', 'js/sync.js', 'js/setup.js',
+  'js/dtc.js', 'js/vin.js', 'js/dsp.js', 'js/sound.js', 'js/ask.js', 'js/manuals.js', 'js/shopmanual.js', 'js/share.js', 'js/verify.js', 'js/workbench.js', 'js/job.js', 'js/snap.js', 'js/catalog.js', 'js/memory.js', 'js/memory-view.js', 'js/tour.js', 'js/guide.js', 'js/schedules.js', 'js/sync.js', 'js/setup.js',
   'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js'];
 const FONTS = 'garage-fonts', KEEP = [VERSION, FONTS, 'garage-setup']; // garage-setup: see js/setup.js
 // reload: past the browser's own cache, which could still hold files of the previous version

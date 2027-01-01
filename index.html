@@ -307,6 +307,12 @@ if (!(/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'Mac
   <div>
     <h1 style="margin-bottom:14px">Manuals</h1>
     <div class="list" id="manList"></div>
+    <div class="card" id="shareCard" hidden style="margin-top:20px;display:grid;gap:8px">
+      <h3 id="shareH">Send to another device</h3>
+      <p class="small" style="margin:0" id="shareMsg" role="status"></p>
+      <div id="shareProg" hidden><div class="prog"><i id="shareBar"></i></div></div>
+      <div class="row"><button id="shareGet" class="pri" hidden>Load it here</button><button id="shareStop">Stop</button></div>
+    </div>
     <div class="card" id="packCard" style="margin-top:20px;display:grid;gap:8px">
       <h3>Load a manuals pack</h3>
       <p class="small mute" style="margin:0">A pack file holds manuals that are already read and indexed. Its manuals are added to the right cars; nothing here is replaced.</p>
@@ -317,7 +323,7 @@ if (!(/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'Mac
     <form id="manForm" class="card" style="margin-top:20px;display:grid;gap:10px">
       <h3>Add a manual</h3>
       <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. Every page is read and indexed on this device; then <span class="ainame">Gemini</span> builds the car's spec sheet and maintenance schedule from it, with page links.</p>
-      <p class="small mute" style="margin:0">A shop manual can be a PDF, or a zip of web pages: choose the zip just as it was downloaded. A zip stays on this device only, so add it on each device where you want it. When you ask about a repair, the pages that matter are sent to the AI.</p>
+      <p class="small mute" style="margin:0">A shop manual can be a PDF, or a zip of web pages: choose the zip just as it was downloaded. A zip isn't uploaded anywhere: to have it on your phone too, add it here, then tap Send to phone next to it. When you ask about a repair, the pages that matter are sent to the AI.</p>
       <label>Vehicle<select id="mf-vehicle" class="vsel" required></select></label>
       <label>Title<input id="mf-title" placeholder="2018 Flex Owner's Manual"></label>
       <label>PDF or zip file<input id="mf-file" type="file" accept="application/pdf,.zip,application/zip,application/x-zip-compressed" required></label>
