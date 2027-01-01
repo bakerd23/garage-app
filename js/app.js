@@ -23,7 +23,7 @@ import { scheduleFor } from './schedules.js';
 import * as sync from './sync.js';
 import * as setup from './setup.js';
 
-export const APP_VERSION = 14; // the number in sw.js
+export const APP_VERSION = 15; // the number in sw.js
 
 const GIFT_TITLE = 'Merry Christmas, Dad';
 const GIFT_MSG = `For all the Saturdays in the garage. Every car in this family has run a little longer because of you.
@@ -470,7 +470,7 @@ function bind() {
   $('#remAdd').onclick = () => remDialog(null, cur.arg);
   $('#remStd').onclick = async () => { for (const [t, m, mo] of STD) await db.put('reminders', { id: uid(), vehicleId: cur.arg, title: t, everyMiles: m, everyMonths: mo, lastDate: null, lastMiles: null }); toast('Typical schedule added. Tap Edit to set when each was last done.'); };
   $('#fcGo').onclick = forecast;
-  $('#specBuild').onclick = () => { const v = veh(cur.arg); const m = S.manuals.find(x => x.vehicleId === v?.id && x.indexed); if (!m) { toast('Upload an owner\'s manual for ' + (v?.name || 'this car') + ' first.'); location.hash = 'manuals'; return; } manuals.buildSpecs(m.id, $('#specOut')); };
+  $('#specBuild').onclick = () => { const v = veh(cur.arg); const m = S.manuals.find(x => x.vehicleId === v?.id && x.indexed && x.kind !== 'zip'); if (!m) { toast('Upload an owner\'s manual for ' + (v?.name || 'this car') + ' first.'); location.hash = 'manuals'; return; } manuals.buildSpecs(m.id, $('#specOut')); };
   $('#specAdd').onclick = () => openDlg('Add a spec', fld('group', 'Group (e.g. Fluids)', 'Fluids') + fld('name', 'Item', '') + fld('value', 'Value', '', 'text', 'style="grid-column:1/-1"'), async fd => { if (!fd.name.trim() || !fd.value.trim()) return false; await addSpec(cur.arg, fd.group.trim() || 'Other', { name: fd.name.trim(), value: fd.value.trim() }); });
   document.addEventListener('click', e => {
     const t = e.target.closest('[data-remedit],[data-svcedit],[data-openman],[data-openlog],[data-opensess],#addCar,.cite'); if (!t) return;

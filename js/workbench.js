@@ -6,7 +6,7 @@ import * as ai from './ai.js';
 import { esc, today, uid, fmtDay, shrinkImage } from './util.js';
 import { describeDtc } from './dtc.js';
 import { $, toast, veh, thinking, aiErrText, needKey, historyFor, ownedTools, vehLine, specsText } from './core.js';
-import { searchManuals } from './manuals.js';
+import { searchManuals, searchShop } from './manuals.js';
 import * as memory from './memory.js';
 
 let cur = null, busy = false, prevCauses = {};
@@ -25,10 +25,11 @@ const SCHEMA = {
 async function think(resultPhoto) {
   const v = veh(cur.vehicleId); busy = true; renderSession(true);
   const steps = cur.steps.filter(s => s.result != null).map((s, i) => `${i + 1}. ${s.title} (expected: ${s.expected}) → RESULT: ${s.result}${s.photo ? ' [photo of reading attached]' : ''}`).join('\n');
-  const manual = (await searchManuals(cur.symptom + ' ' + (cur.codes || []).join(' '), v.id, null, 3)).map(h => `[manual ${h.manualId} p.${h.page}] ${h.text.slice(0, 600)}`).join('\n');
+  const look = cur.symptom + ' ' + (cur.codes || []).join(' '), shop = await searchShop(look, v.id, 4, 3000);
+  const manual = [...shop.map(h => `[shop manual ${h.manualId} p.${h.page}] ${h.text}`), ...(await searchManuals(look, v.id, null, 3)).map(h => `[manual ${h.manualId} p.${h.page}] ${h.text.slice(0, 600)}`)].join('\n');
   const content = [];
   if (resultPhoto) content.push(await ai.imageBlock(resultPhoto));
-  content.push({ type: 'text', text: `Vehicle: ${vehLine(v)}\nSymptom: ${cur.symptom}\nCodes: ${(cur.codes || []).map(c => c + ' (' + (describeDtc(c) || '?') + ')').join(', ') || 'none'}\nTools he owns: ${ownedTools().join(', ') || 'basic hand tools, multimeter, OBD-II adapter with FORScan'}\nSpecs:\n${specsText(v.id) || 'none'}\nRecent service history: ${JSON.stringify(historyFor(v.id).slice(0, 10))}\nWhat the garage remembers about this car (earlier symptoms, readings, parts, what was ruled out):\n${memory.memoryBrief(v.id, { max: 30, chats: 4 })}\nManual excerpts:\n${manual || 'none'}\n\nTests done so far:\n${steps || 'none yet'}\n${resultPhoto ? 'The attached photo shows the reading for the latest test; read the value from it.' : ''}\nPrevious ranking: ${JSON.stringify(cur.causes || [])}\n\nUse what's remembered: don't repeat tests already done recently, and weigh earlier findings. Update the ranked causes using all the evidence, then give the single next test that best separates the top causes (cheapest/easiest first, only tools he owns unless one is truly needed). Give exact expected readings. If the evidence is conclusive (top cause >= 80%), return next_test null and a conclusion.` });
+  content.push({ type: 'text', text: `Vehicle: ${vehLine(v)}\nSymptom: ${cur.symptom}\nCodes: ${(cur.codes || []).map(c => c + ' (' + (describeDtc(c) || '?') + ')').join(', ') || 'none'}\nTools he owns: ${ownedTools().join(', ') || 'basic hand tools, multimeter, OBD-II adapter with FORScan'}\nSpecs:\n${specsText(v.id) || 'none'}\nRecent service history: ${JSON.stringify(historyFor(v.id).slice(0, 10))}\nWhat the garage remembers about this car (earlier symptoms, readings, parts, what was ruled out):\n${memory.memoryBrief(v.id, { max: 30, chats: 4 })}\nManual excerpts:\n${manual || 'none'}\n\nTests done so far:\n${steps || 'none yet'}\n${resultPhoto ? 'The attached photo shows the reading for the latest test; read the value from it.' : ''}\nPrevious ranking: ${JSON.stringify(cur.causes || [])}\n\nUse what's remembered: don't repeat tests already done recently, and weigh earlier findings. Update the ranked causes using all the evidence, then give the single next test that best separates the top causes (cheapest/easiest first, only tools he owns unless one is truly needed). Give exact expected readings, from the manual excerpts when they have them; say "typical" when they don't. If the evidence is conclusive (top cause >= 80%), return next_test null and a conclusion.` });
   try {
     const r = await ai.extract({ system: 'You are a master automotive diagnostician running a structured, evidence-driven diagnosis with a home mechanic who is an engineer. One test at a time. Think like a Bayesian: update likelihoods from each result.', content, name: 'diagnostic_step', description: 'Updated causes and the next test', schema: SCHEMA, max_tokens: 3000 });
     prevCauses = Object.fromEntries((cur.causes || []).map(c => [c.name.toLowerCase(), c.likelihood]));

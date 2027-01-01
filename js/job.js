@@ -7,7 +7,8 @@ import { md, plain } from './md.js';
 import { esc, today, uid, fmtDay } from './util.js';
 import { $, toast, veh, thinking, aiErrText, needKey, historyFor, ownedTools, vehLine, specsText, canSpeak, canDictate, speak, stopSpeaking, newRecognizer, endRecognizer } from './core.js';
 import * as memory from './memory.js';
-import { searchManuals } from './manuals.js';
+import { searchManuals, searchShop } from './manuals.js';
+import { verify } from './verify.js';
 
 let plan = null, idx = 0, rec = null, running = false, answering = false, t0 = 0;
 const SCHEMA = {
@@ -25,18 +26,30 @@ const SCHEMA = {
   required: ['title', 'minutes', 'parts', 'tools', 'torque', 'steps'],
 };
 
+/** Shop manual pages for a job: how it comes apart, how it goes back, and the torques. */
+async function shopPages(q, vid) {
+  const seen = new Map(); for (const [x, n] of [[q, 3], [q + ' removal', 3], [q + ' installation', 3], [q + ' torque specifications', 2]]) for (const h of await searchShop(x, vid, n, 5000)) if (!seen.has(h.manualId + h.page)) seen.set(h.manualId + h.page, h);
+  return [...seen.values()].slice(0, 8);
+}
+const asPages = hits => hits.map(h => ({ manualId: h.manualId, page: h.page, text: h.text, shop: h.type === 'shop manual' }));
+/** Marks a torque the AI gave that isn't on the manual pages it was shown, for this fastener. */
+const checked = (spec, what, pages) => !spec || /verif/i.test(spec) || !verify(`${what}: ${spec}`, pages).unverified.length ? spec : spec + ' (not verified)';
+
 export function planFor(vehicleId, text) { location.hash = 'job'; setTimeout(() => { $('#jobV').value = vehicleId; $('#jobQ').value = text; $('#jobForm').requestSubmit(); }, 0); }
 
 async function makePlan(e) {
   e.preventDefault(); const v = veh($('#jobV').value), q = $('#jobQ').value.trim(); if (!v) return toast('Pick the vehicle.'); if (!q) return; if (!needKey($('#jobMsg'))) return;
   $('#jobGo').disabled = true; $('#jobMsg').innerHTML = thinking(ai.name() + ' is planning the job…');
   try {
-    const hits = await searchManuals(q + ' torque specification', v.id, null, 4);
+    const shop = await shopPages(q, v.id), hits = [...shop, ...await searchManuals(q + ' torque specification', v.id, null, shop.length ? 2 : 4)];
     const r = await ai.extract({
-      system: 'You plan automotive repair jobs for a careful home mechanic (an engineer) with a modest set of tools. Be specific to the vehicle. Give real torque specs; if you are not certain, say "typical, verify" in the spec. Steps must be in order, one action each, written to be read aloud.',
-      content: `Vehicle: ${vehLine(v)}\nJob: ${q}\nTools he owns: ${ownedTools().join(', ') || 'basic hand tools'}\nSpecs on file:\n${specsText(v.id) || 'none'}\nManual excerpts (cite page and manualId for torque specs you take from these):\n${hits.map(h => `[manualId ${h.manualId} page ${h.page}] ${h.text.slice(0, 900)}`).join('\n') || 'none'}\nRecent history: ${JSON.stringify(historyFor(v.id).slice(0, 6))}\nWhat the garage remembers about this car (quirks, parts already fitted, earlier findings):\n${memory.memoryBrief(v.id, { max: 20, chats: 3 })}`,
+      system: 'You plan automotive repair jobs for a careful home mechanic (an engineer) with a modest set of tools. Be specific to the vehicle. When shop manual excerpts are given, follow their procedure, order, directions and torques, and give the page for each torque. For a torque that is not in the excerpts say "typical, verify" in the spec. Steps must be in order, one action each, written to be read aloud.',
+      content: `Vehicle: ${vehLine(v)}\nJob: ${q}\nTools he owns: ${ownedTools().join(', ') || 'basic hand tools'}\nSpecs on file:\n${specsText(v.id) || 'none'}\nManual excerpts (cite page and manualId for torque specs you take from these):\n${hits.map(h => `[${h.type || "owner's manual"}, manualId ${h.manualId} page ${h.page}] ${h.type ? h.text : h.text.slice(0, 900)}`).join('\n') || 'none'}\nRecent history: ${JSON.stringify(historyFor(v.id).slice(0, 6))}\nWhat the garage remembers about this car (quirks, parts already fitted, earlier findings):\n${memory.memoryBrief(v.id, { max: 20, chats: 3 })}`,
       name: 'job_plan', description: 'A complete job plan', schema: SCHEMA, max_tokens: 6000,
     });
+    const pages = asPages(hits), has = t => pages.some(p => p.manualId === t.manualId && p.page === t.page);
+    for (const t of r.torque || []) { if (!has(t)) { t.page = null; t.manualId = null; } t.spec = checked(t.spec, t.fastener, pages); }
+    for (const s of r.steps || []) s.torque = checked(s.torque, s.text, pages);
     plan = { id: uid(), kind: 'job', vehicleId: v.id, date: today(), request: q, ...r, title: r.title || q, status: 'planned', checks: {} };
     await db.put('sessions', plan); $('#jobMsg').textContent = ''; showPlan();
   } catch (err) { $('#jobMsg').textContent = aiErrText(err); }
@@ -114,8 +127,9 @@ async function askQuestion(q) {
   answering = true; $('#jrAnswer').innerHTML = thinking('Thinking…');
   const v = veh(plan.vehicleId);
   try {
-    let text = '';
-    await ai.stream({ max_tokens: 400, system: `You are helping a home mechanic hands-free in the middle of a job. He can't look at the screen much. Answer in 1-3 short spoken sentences, numbers in words-friendly form. Vehicle: ${vehLine(v)}. Job plan: ${JSON.stringify({ title: plan.title, torque: plan.torque, parts: plan.parts })}. Current step ${idx + 1}: ${plan.steps[idx].text}`, messages: [{ role: 'user', content: q }], onText: t => { text = t; $('#jrAnswer').innerHTML = md(t); } });
+    let text = ''; const shop = await searchShop(q + ' ' + plan.title, v?.id, 3, 3000);
+    await ai.stream({ max_tokens: 400, system: `You are helping a home mechanic hands-free in the middle of a job. He can't look at the screen much. Answer in 1-3 short spoken sentences, numbers in words-friendly form. Vehicle: ${vehLine(v)}. Job plan: ${JSON.stringify({ title: plan.title, torque: plan.torque, parts: plan.parts })}. Current step ${idx + 1}: ${plan.steps[idx].text}${shop.length ? '\nShop manual pages (use these for any figure, and say so if the answer isn\'t here): ' + JSON.stringify(shop) : ''}`, messages: [{ role: 'user', content: q }], onText: t => { text = t; $('#jrAnswer').innerHTML = md(t); } });
+    text = verify(text, [...asPages(shop), { manualId: 'plan', page: 0, text: (plan.torque || []).filter(t => t.page && !/verif/i.test(t.spec)).map(t => t.fastener + ': ' + t.spec).join('\n') }]).text; $('#jrAnswer').innerHTML = md(text);
     answering = false; const keep = $('#jrAnswer').innerHTML; say(plain(text)); $('#jrAnswer').innerHTML = keep;
   } catch (e) { answering = false; $('#jrAnswer').textContent = aiErrText(e); }
 }

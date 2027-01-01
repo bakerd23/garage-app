@@ -141,9 +141,12 @@ const sleep = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(r
  */
 /** Tone rules sent with every request, whatever the feature: he wants plain answers, no chumminess. */
 export const STYLE = 'Tone for everything you write: Rob is an engineer who wants plain, direct answers. Never address him with a nickname or term of address (no "Chief", "boss", "buddy", "champ", "pal", "my friend", "sir"), and do not use his name. No greetings, no sign-offs, no exclamation marks, no flattery or cheerleading ("Great question", "You\'ve got this", "Happy wrenching"). Start with the answer. Sound like an experienced colleague in the shop: natural, plain sentences, not clipped or robotic. If he just says thanks, a short normal reply is fine ("Anytime." or "Good luck with it.").';
+/** Honesty about sources, also sent with every request. js/verify.js checks the shop assistant's answers in code as well. */
+export const SOURCES = 'Sources: credit a manual (owner\'s, shop or factory service manual), a bulletin or Mopar/Ford data only if its text is in front of you in this conversation. What you know from training is general knowledge: call it that, and never name a manual as where it came from. A torque, socket or fastener size, capacity, clearance, tool number or direction of rotation that is not in the text in front of you must be labelled as unverified general knowledge, or left out.';
 function withStyle(system) {
-  if (Array.isArray(system)) return [...system, { type: 'text', text: STYLE }];
-  return system ? system + '\n\n' + STYLE : STYLE;
+  const s = STYLE + '\n\n' + SOURCES;
+  if (Array.isArray(system)) return [...system, { type: 'text', text: s }];
+  return system ? system + '\n\n' + s : s;
 }
 export async function stream(opts) {
   opts = { ...opts, system: withStyle(opts.system) };

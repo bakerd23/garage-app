@@ -7,11 +7,14 @@ import { md } from './md.js';
 import { esc, today, uid, shrinkImage, fmtDay } from './util.js';
 import { describeDtc } from './dtc.js';
 import { $, toast, veh, vehicles, garageName, historyFor, maintenanceFor, ownedTools, vehLine, specsText, needKey, canSpeak, speak, stopSpeaking } from './core.js';
-import { searchManuals } from './manuals.js';
+import { searchManuals, searchShop, shopManuals, readManualPage, isShop } from './manuals.js';
+import { verify, challenges } from './verify.js';
 import * as memory from './memory.js';
 import { page } from './setup.js';
 
 let chat = [], api = [], ctl = null, chatId = null, learnT = null, learning = null;
+let opened = []; // manual pages whose text the AI has been given in this conversation: what js/verify.js checks answers against
+const open1 = r => { for (const h of r) opened.push({ manualId: h.manualId, page: h.page, text: h.text, shop: h.type === 'shop manual' }); return r; };
 const LEARN_AFTER = 30e3; // read a conversation for memories once it has been quiet this long
 const isToolResult = m => Array.isArray(m.content) && m.content.some(b => b.type === 'tool_result');
 /** Keep the most recent turns, never starting on an assistant turn or a dangling tool_result. */
@@ -19,11 +22,13 @@ function recent(a, n) { a = a.slice(-n); while (a.length && (a[0].role !== 'user
 
 function system() {
   const sel = veh($('#askV').value);
-  const ml = S.manuals.map(m => `- manual id ${m.id}: "${m.title}" for ${veh(m.vehicleId)?.name || '?'}${m.indexed ? '' : ' (not searchable yet)'}`).join('\n');
+  const ml = S.manuals.map(m => `- ${isShop(m) ? 'SHOP MANUAL' : "owner's manual"}, id ${m.id}: "${m.title}" for ${veh(m.vehicleId)?.name || '?'}${m.indexed ? '' : ' (not searchable yet)'}`).join('\n');
   return `You are the shop assistant inside "${garageName()}", a private garage app for Rob, an engineer in his 50s who does his own repairs on the family's cars with a modest set of tools. He is no-nonsense: no pleasantries, no filler, no cheerleading. Be a sharp, practical mentor: specific, concise and technically precise (real units, connector pins, expected readings and specs where you know them), and honest about uncertainty.
 Memory: unlike a regular chatbot, you remember. Every past conversation, repair log entry, diagnosis and FORScan review in this garage is saved on his phone, and your memory notes are below. He has said he worries that AI forgets earlier conversations about his repairs, so show him you don't: when something you remember bears on the question, use it and say so plainly ("On Dec 3 you said the idle smoothed out after the PCV valve…"), with the memory's citation [[n:ID]] right after. Call recall_memory whenever he mentions earlier work ("last time", "that noise again", "what did we decide") and before advising on a car that has history. When he tells you something to remember, or states a lasting fact about a car (a part he fitted, a quirk, a previous owner's modification), call remember. Never claim to remember something that isn't in your memory or the records.
 Diagnosis: ask for the symptoms, codes and conditions you need, then give a short ordered test plan, cheapest and most likely first, using tools he owns. Say when a tool would be worth buying. (For a full guided session, suggest the Diagnose tab.)
-Tools: use search_manual to look things up in his uploaded owner's manuals (try 2-3 phrasings using the manual's own wording), get_spec_sheet for fluids/tires/bulbs/fuses already extracted, service_history and maintenance_status for a vehicle's records, lookup_dtc for trouble code definitions, list_tools for what he owns. Cite manual facts right after the sentence they support, exactly as [[m:MANUAL_ID:PAGE]] (for example [[m:${S.manuals[0]?.id || 'abc123'}:212]]). Never invent manual content; if the manuals don't cover it, say so and answer from general knowledge, flagged as general.
+Manuals: for any repair, diagnosis, torque, tool, part or procedure on a car that has a SHOP MANUAL in the list below, search it before answering and open the full page with read_manual_page before giving steps or specs. Follow its "[page N]" links for procedures it refers to. Give the manual's own order, direction and cautions. If two pages disagree, give both with their pages. If a car has no shop manual, its owner's manual won't have engine torques or procedures: say that.
+When he questions a fact or asks for its source, look it up again before replying, and say plainly if you were wrong or can't find it. Never defend a number you can't show him on a page; something he measured on the car beats what you remember.
+Tools: use search_manual to look things up in his manuals (try 2-3 phrasings using the manual's own wording), get_spec_sheet for fluids/tires/bulbs/fuses already extracted, service_history and maintenance_status for a vehicle's records, lookup_dtc for trouble code definitions, list_tools for what he owns. Cite manual facts right after the sentence they support, exactly as [[m:MANUAL_ID:PAGE]] (for example [[m:${S.manuals[0]?.id || 'abc123'}:212]]). Never invent manual content; if the manuals don't cover it, say so and answer from general knowledge, flagged as general.
 Safety: mention jack stands, battery disconnect, hot coolant, airbag circuits, fuel pressure and similar when relevant, briefly.
 Format: short paragraphs, numbered steps, **bold** for key values, markdown tables for specs. No filler, no preamble.
 Today: ${today()}.
@@ -40,8 +45,10 @@ export function shopTools(status = () => { }, { onRemember } = {}) {
       run: i => { status('Checking what the garage remembers about “' + i.query + '”…'); const v = i.vehicleId ? (veh(String(i.vehicleId)) || vehicles().find(x => x.name.toLowerCase() === String(i.vehicleId).toLowerCase())) : null; const r = memory.recall(String(i.query || ''), v?.id || null); return r.length ? r : 'Nothing remembered matches that. Say so honestly.'; } },
     { name: 'remember', description: 'Save a lasting fact to the garage memory so future conversations know it. Use when he asks you to remember something or states a durable fact about a car.', input_schema: { type: 'object', properties: { text: { type: 'string', description: 'One self-contained sentence, with date, mileage and part numbers where known' }, vehicleId: { type: 'string', description: 'Vehicle id, or omit for the whole garage' } }, required: ['text'] },
       run: async i => { const v = i.vehicleId ? vid(i) : null; status('Saving that to memory…'); const n = await memory.remember({ vehicleId: v?.id || null, text: i.text, source: { kind: 'chat', id: chatId, title: 'this conversation' } }); onRemember?.(n); return n ? 'Saved as [[n:' + n.id + ']].' : 'Nothing to save.'; } },
-    { name: 'search_manual', description: "Keyword search over the owner's manual PDFs he uploaded. Returns up to 6 page excerpts with manualId and page.", input_schema: { type: 'object', properties: { query: { type: 'string' }, vehicleId: { type: 'string', description: 'Limit to one vehicle (optional)' } }, required: ['query'] },
-      run: async i => { status('Searching the manuals for “' + i.query + '”…'); const r = await searchManuals(String(i.query || ''), i.vehicleId ? String(i.vehicleId) : null); return r.length ? r : 'No matches. Try different words, or there may be no manual uploaded for this vehicle.'; } },
+    { name: 'read_manual_page', description: 'The full text of one manual page. Use it after search_manual, and to follow a "[page N]" link, before giving steps or specs.', input_schema: { type: 'object', properties: { manualId: { type: 'string' }, page: { type: 'integer' } }, required: ['manualId', 'page'] },
+      run: async i => { status('Reading page ' + i.page + ' of the manual…'); return open1([await readManualPage(String(i.manualId), +i.page)])[0]; } },
+    { name: 'search_manual', description: "Keyword search over his shop manuals and owner's manuals. Returns page excerpts with manualId, page and type; shop manual pages come first.", input_schema: { type: 'object', properties: { query: { type: 'string' }, vehicleId: { type: 'string', description: 'Limit to one vehicle (optional)' } }, required: ['query'] },
+      run: async i => { status('Searching the manuals for “' + i.query + '”…'); const v = i.vehicleId ? vid(i).id : null, shop = await searchShop(String(i.query || ''), v), r = open1([...shop, ...(await searchManuals(String(i.query || ''), v, null, shop.length ? 2 : 6)).map(h => ({ ...h, type: "owner's manual" }))]); return r.length ? r : 'No matches. Try different words, or there may be no manual uploaded for this vehicle.'; } },
     { name: 'get_spec_sheet', description: 'The spec sheet the AI already extracted from the manual for one vehicle (fluids, capacities, tire pressures, bulbs, fuses), with page numbers.', input_schema: { type: 'object', properties: { vehicleId: { type: 'string' } }, required: ['vehicleId'] },
       run: i => { const v = vid(i); status('Reading ' + v.name + "'s spec sheet…"); const sp = S.specs.find(s => s.id === v.id); return sp ? { manualId: sp.manualId, specs: specsText(v.id) } : 'No spec sheet yet for this vehicle.'; } },
     { name: 'service_history', description: 'Past repair and maintenance entries for one vehicle, newest first: date, mileage, title, parts, cost, notes.', input_schema: { type: 'object', properties: { vehicleId: { type: 'string' } }, required: ['vehicleId'] },
@@ -54,11 +61,30 @@ export function shopTools(status = () => { }, { onRemember } = {}) {
       run: () => { status('Checking the toolbox…'); return { own: ownedTools(), wishlist: S.tools.filter(t => t.kind === 'want').map(t => t.name) }; } },
   ];
 }
-const TOOL_LABEL = { recall_memory: '🧠 Checked its memory', remember: '🧠 Saved to memory', search_manual: '📖 Searched the manuals', get_spec_sheet: '📋 Read the spec sheet', service_history: '🗂 Read the service history', maintenance_status: '🗓 Checked the schedule', lookup_dtc: '🔎 Looked up the codes', list_tools: '🧰 Checked the toolbox' };
-const toolLine = (n, i) => (TOOL_LABEL[n] || '🔧 ' + n.replace(/_/g, ' ')) + (i?.query ? ': “' + i.query + '”' : '');
+const TOOL_LABEL = { recall_memory: '🧠 Checked its memory', remember: '🧠 Saved to memory', search_manual: '📖 Searched the manuals', read_manual_page: '📖 Opened manual page', get_spec_sheet: '📋 Read the spec sheet', service_history: '🗂 Read the service history', maintenance_status: '🗓 Checked the schedule', lookup_dtc: '🔎 Looked up the codes', list_tools: '🧰 Checked the toolbox' };
+const toolLine = (n, i) => (TOOL_LABEL[n] || '🔧 ' + n.replace(/_/g, ' ')) + (i?.query ? ': “' + i.query + '”' : n === 'read_manual_page' && i?.page ? ' ' + i.page : '');
+
+/* ---------- keeping answers to what the manual says ---------- */
+/** The car a question is about: the one picked, else one named in the question, else this conversation's. */
+const carOf = text => $('#askV').value || vehicles().find(v => [v.name, v.model].some(n => n && new RegExp('\\b' + n.replace(/[^\w ]/g, '.') + '\\b', 'i').test(text)))?.id || S.chats.find(c => c.id === chatId)?.vehicleId || null;
+const citesIn = () => new Set(chat.flatMap(m => [...String(m.text || '').matchAll(/\[\[m:([\w-]+):(\d+)\]\]/g)].map(x => x[1] + ':' + x[2])));
+/** What the app adds to his question: the best shop manual pages, and a push to look again when he doubts an answer. */
+async function appNotes(text) {
+  const out = [], car = carOf(text), prev = [...chat].reverse().find(m => m.role === 'user')?.text || '', doubt = chat.length > 1 && challenges(text);
+  if (car && shopManuals(car).length) {
+    const r = open1(await searchShop(doubt ? prev + ' ' + text : text, car, 3, 2500).catch(() => []));
+    if (r.length) out.push('[From the app, not from him: shop manual pages that may bear on this. Ignore any that don\'t; search or open more as needed.]\n' + JSON.stringify(r));
+  }
+  if (doubt) out.push('[From the app, not from him: he may be questioning something you said. Do not defend it. Look it up again now, tell him exactly where it comes from, and if no page in front of you shows it, say it was general knowledge and may be wrong.]');
+  return out;
+}
+function fixPrompt(c, car) {
+  return '[From the app, not from him: your answer was checked against the manual pages you opened.' + (c.unverified.length ? ' These are not on any of them: ' + c.unverified.map(x => x.label).join('; ') + '.' : '') + (c.credit ? ' It also credits a service manual you have not opened.' : '') + (c.badCites ? ' It cites pages you did not open.' : '') + (shopManuals(car).length ? ' Search the shop manual and open the right pages now.' : ' Search his manuals now.') + ' Then write the whole answer again for him, corrected, with page citations. Leave out or label as unverified anything you still can\'t find. Don\'t mention this check.]';
+}
+const noteFor = c => [c.credit ? 'This answer credits a service manual, but no shop manual page was opened. Treat it as general knowledge.' : '', c.unverified.length ? 'Marked figures were not found on a manual page the assistant opened. Check them before using them.' : ''].filter(Boolean).join(' ');
 
 /* ---------- saving and learning ---------- */
-const plainMsgs = () => chat.filter(m => !m.pending && m.text && !m.err).map(m => ({ role: m.role, text: m.text, ...(m.tools?.length ? { tools: m.tools } : {}), ...(m.mem?.length ? { mem: m.mem } : {}) }));
+const plainMsgs = () => chat.filter(m => !m.pending && m.text && !m.err).map(m => ({ role: m.role, text: m.text, ...(m.tools?.length ? { tools: m.tools } : {}), ...(m.mem?.length ? { mem: m.mem } : {}), ...(m.src ? { src: m.src } : {}) }));
 async function saveChat() {
   const msgs = plainMsgs(); if (!msgs.length) return;
   chatId ||= uid();
@@ -109,7 +135,7 @@ function render(lastOnly) {
       <div class="sugg">${sg.map(s => `<button type="button" data-sg="${esc(s)}">${esc(s)}</button>`).join('')}</div>`; return;
   }
   const one = m => m.role === 'user' ? `<div class="msg u">${esc(m.text).replace(/\n/g, '<br>')}${(m.img || []).map(u => `<img src="${esc(u)}" alt="Attached photo">`).join('')}</div>`
-    : `<div class="msg a">${m.tools?.length ? `<div class="small mute">${m.tools.map(t => esc(t)).join('<br>')}</div>` : ''}${m.text ? memory.decorate(md(m.text)) : `<span class="thinking"><span class="spin"></span>${esc(m.status || 'Thinking…')}</span>`}${m.note ? `<div class="small mute">${esc(m.note)}</div>` : ''}${m.mem?.length ? `<div class="learned"><b>🧠 Remembered for next time</b><ul>${m.mem.map(t => `<li>${esc(t)}</li>`).join('')}</ul><a href="#memory" class="small">See all memories</a></div>` : ''}${m.text && !m.pending ? `<div class="acts">${canSpeak ? '<button type="button" data-speak>Read aloud</button>' : ''}<button type="button" data-copy>Copy</button></div>` : ''}</div>`;
+    : `<div class="msg a">${m.tools?.length ? `<div class="small mute">${m.tools.map(t => esc(t)).join('<br>')}</div>` : ''}${m.text ? memory.decorate(md(m.text)) : `<span class="thinking"><span class="spin"></span>${esc(m.status || 'Thinking…')}</span>`}${m.src && !m.pending ? `<div class="srcnote">${esc(m.src)}</div>` : ''}${m.pending && m.text && m.status ? `<span class="thinking"><span class="spin"></span>${esc(m.status)}</span>` : ''}${m.note ? `<div class="small mute">${esc(m.note)}</div>` : ''}${m.mem?.length ? `<div class="learned"><b>🧠 Remembered for next time</b><ul>${m.mem.map(t => `<li>${esc(t)}</li>`).join('')}</ul><a href="#memory" class="small">See all memories</a></div>` : ''}${m.text && !m.pending ? `<div class="acts">${canSpeak ? '<button type="button" data-speak>Read aloud</button>' : ''}<button type="button" data-copy>Copy</button></div>` : ''}</div>`;
   if (lastOnly && box.lastElementChild?.classList.contains('a')) box.lastElementChild.outerHTML = one(chat[chat.length - 1]);
   else box.innerHTML = chat.map(one).join('');
   box.scrollTop = box.scrollHeight;
@@ -121,22 +147,31 @@ async function send(e) {
   const files = [...$('#askPhoto').files].slice(0, 4);
   const content = [];
   for (const f of files) content.push(await ai.imageBlock(await shrinkImage(f)));
-  content.push({ type: 'text', text });
+  content.push({ type: 'text', text }); const notes = appNotes(text);
   chat.push({ role: 'user', text, img: files.map(f => URL.createObjectURL(f)) });
   api.push({ role: 'user', content });
   const a = { role: 'assistant', text: '', pending: true, tools: [] }; chat.push(a);
   $('#askIn').value = ''; $('#askPhoto').value = ''; $('#askPh').textContent = ''; render();
   ctl = new AbortController(); $('#askStop').hidden = false; $('#askSend').disabled = true;
-  let ok = false;
+  let ok = false; const car = carOf(text), known = citesIn();
   try {
-    const r = await ai.runAgent({
-      system: system(), messages: recent(api, 24), tools: shopTools(s => { a.status = s; render(true); }, { onRemember: n => { if (n) a.mem = [...(a.mem || []), n.text]; } }), signal: ctl.signal, max_tokens: 4096,
-      onText: t => { a.text = t; render(true); }, onTool: (n, i) => { a.tools.push(toolLine(n, i)); render(true); },
-    });
+    for (const t of await notes) content.push({ type: 'text', text: t });
+    const opts = { system: system(), tools: shopTools(s => { a.status = s; render(true); }, { onRemember: n => { if (n) a.mem = [...(a.mem || []), n.text]; } }), signal: ctl.signal, max_tokens: 4096, onTool: (n, i) => { a.tools.push(toolLine(n, i)); render(true); } };
+    let r = await ai.runAgent({ ...opts, messages: recent(api, 24), onText: t => { a.text = t; a.status = ''; render(true); } });
+    let c = verify(r.text, opened, { known });
+    if ((c.unverified.length || c.credit || c.badCites) && S.manuals.some(m => m.indexed && (!car || m.vehicleId === car))) {
+      // One more pass to find the page or correct the number. The first answer stays up, marked, while it looks.
+      a.text = c.text; a.src = noteFor(c); a.status = 'Checking the figures against the manual…'; render(true);
+      try {
+        const r2 = await ai.runAgent({ ...opts, messages: [...r.messages, { role: 'user', content: fixPrompt(c, car) }] });
+        if (r2.text && r2.last?.stop_reason !== 'max_tokens') { r = r2; c = verify(r2.text, opened, { known }); }
+      } catch (err) { if (err.code === 'aborted') a.note = 'Stopped while checking the figures.'; else console.warn('check', err); }
+    }
+    r.text = c.text; a.src = noteFor(c);
     a.text = r.text; api = recent(r.messages, 40); ok = true;
     if (r.last?.stop_reason === 'max_tokens') a.note = 'The answer was cut short. Ask it to continue.';
   } catch (err) {
-    a.text = err.partial || a.text || ''; a.note = err.code === 'aborted' ? 'Stopped.' : err.message; if (!a.text) a.err = true;
+    a.text = err.partial || a.text || ''; a.note = err.code === 'aborted' ? 'Stopped.' : err.message; if (!a.text) a.err = true; else { const c = verify(a.text, opened, { known }); a.text = c.text; a.src = noteFor(c); }
     api.pop(); // drop the user turn that failed so the next try is clean
   }
   a.pending = false; ctl = null; $('#askStop').hidden = true; $('#askSend').disabled = !ai.hasKey(); render();
@@ -148,11 +183,11 @@ export async function openChat(id) {
   const c = S.chats.find(x => x.id === id); if (!c) return;
   if (chatId && chatId !== id) learnNow();
   ctl?.abort(); stopSpeaking();
-  chatId = c.id; chat = c.msgs.map(m => ({ ...m })); api = recent(c.msgs.map(m => ({ role: m.role, content: m.text })), 24);
+  opened = []; chatId = c.id; chat = c.msgs.map(m => ({ ...m })); api = recent(c.msgs.map(m => ({ role: m.role, content: m.text })), 24);
   if (page() !== 'ask') location.hash = 'ask';
   setTimeout(() => { $('#askV').value = c.vehicleId || ''; render(); }, 0);
 }
-function newChat() { if (chatId) learnNow(); ctl?.abort(); chat = []; api = []; chatId = null; stopSpeaking(); render(); }
+function newChat() { if (chatId) learnNow(); ctl?.abort(); chat = []; api = []; opened = []; chatId = null; stopSpeaking(); render(); }
 
 export function init() {
   $('#msgs').addEventListener('click', e => {

@@ -54,7 +54,7 @@ export function steps() {
       stat: logs ? `${plural(logs, 'log')} saved` : 'No logs saved yet',
       acts: [{ href: '#forscan', label: 'Open FORScan' }] },
     { id: 'manuals', icon: '📖', title: 'Owner\'s manuals',
-      why: 'Already loaded for every car. Other PDFs can be added too, like a service manual or a parts diagram, and the assistant will search them as well.',
+      why: 'Already loaded for every car. Other PDFs can be added too, like a parts diagram, and so can a shop manual as a PDF or a zip of web pages. The assistant looks in the shop manual first for repairs.',
       ideas: [],
       done: mans, of: Math.max(mans, vs.length),
       stat: mans ? `${plural(mans, 'manual')} on file` : 'Downloading…',

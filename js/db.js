@@ -44,6 +44,8 @@ export const FILES = ['blobs', 'logdata'];
 const OFFICIAL_URLS = new Set(OFFICIAL.map(e => e.url));
 /** The official manuals download on each device by themselves, so they (and their PDFs) don't go through sync. */
 export const isOfficial = m => !!m?.src && OFFICIAL_URLS.has(m.src);
+/** Stays on this device: an official manual, or a shop manual zip he added here (too big, and his own copy). */
+export const staysHere = m => isOfficial(m) || !!m?.local;
 const LOCAL_SETTINGS = ['autoManuals', 'seedRev', 'seeded'];
 export const sharedSettings = s => Object.fromEntries(Object.entries(s || {}).filter(([k]) => !LOCAL_SETTINGS.includes(k)));
 let clock = 0, skew = 0, queued = () => { };
@@ -73,7 +75,7 @@ export async function get(store, id) { return req((await tx(store)).get(id)); }
 export async function put(store, obj, { t } = {}) {
   if (!obj.id) obj.id = uid();
   const o = JSON.parse(JSON.stringify(obj)); // plain data only
-  const track = store === 'manuals' ? !isOfficial(o) : store === 'settings' ? o.id === 'main' && JSON.stringify(sharedSettings(o)) !== JSON.stringify(sharedSettings(S.settings)) : true;
+  const track = store === 'manuals' ? !staysHere(o) : store === 'settings' ? o.id === 'main' && JSON.stringify(sharedSettings(o)) !== JSON.stringify(sharedSettings(S.settings)) : true;
   await write(store, o.id, o, track, t);
   if (MIRRORED.includes(store)) { const a = S[store], i = a.findIndex(x => x.id === o.id); i >= 0 ? a[i] = o : a.push(o); }
   if (store === 'settings' && o.id === 'main') S.settings = o;
@@ -81,7 +83,7 @@ export async function put(store, obj, { t } = {}) {
 }
 export async function update(store, id, patch) { const cur = (await get(store, id)) || { id }; return put(store, { ...cur, ...patch, id }); }
 export async function del(store, id) {
-  await write(store, id, null, store !== 'manuals' || !isOfficial(S.manuals.find(m => m.id === id)));
+  await write(store, id, null, store !== 'manuals' || !staysHere(S.manuals.find(m => m.id === id)));
   if (MIRRORED.includes(store)) S[store] = S[store].filter(x => x.id !== id);
   changed(store);
 }
@@ -89,6 +91,16 @@ export async function putRaw(store, obj, { local = false } = {}) { await write(s
 export async function pagesFor(manualId) {
   const os = await tx('pages'); const rows = await req(os.index('manualId').getAll(manualId));
   const out = []; for (const r of rows) out[r.page - 1] = r.text; return out;
+}
+/** A shop manual has thousands of short pages with gaps in the numbering, so they are kept in bundles: [[page, text], ...]. */
+export async function putBundles(manualId, pages, size = 500) {
+  const d = await openDb(), t = d.transaction('pages', 'readwrite'), os = t.objectStore('pages');
+  for (let i = 0; i < pages.length; i += size) os.put({ id: manualId + ':b' + i, manualId, order: i, bundle: pages.slice(i, i + size) });
+  await new Promise((res, rej) => { t.oncomplete = res; t.onerror = t.onabort = () => rej(t.error || Error('Could not save')); });
+}
+export async function bundlesFor(manualId) {
+  const rows = await req((await tx('pages')).index('manualId').getAll(manualId));
+  return rows.sort((a, b) => a.order - b.order).flatMap(r => r.bundle || []);
 }
 export async function putPages(manualId, texts) {
   const d = await openDb(); const t = d.transaction('pages', 'readwrite'), os = t.objectStore('pages');
@@ -126,7 +138,7 @@ export async function sent(list) {
 export async function queueAll(t = 0, gone = []) {
   const rows = [];
   for (const s of SYNCED) for (const r of await all(s)) {
-    if (s === 'settings' ? r.id !== 'main' : s === 'manuals' ? isOfficial(r) : s === 'blobs' ? r.local : false) continue;
+    if (s === 'settings' ? r.id !== 'main' : s === 'manuals' ? staysHere(r) : s === 'blobs' ? r.local : false) continue;
     rows.push({ s, k: r.id });
   }
   const x = (await openDb()).transaction('outbox', 'readwrite'), os = x.objectStore('outbox');
@@ -193,7 +205,10 @@ export async function wipe() {
 export async function exportBackup(onProgress = () => { }) {
   const out = { app: 'garage', version: 1, exported: new Date().toISOString(), stores: {}, blobs: [] };
   for (const s of STORES) { if (s === 'blobs') continue; out.stores[s] = await all(s); }
-  const blobs = await all('blobs'); let i = 0;
+  // A shop manual zip is hundreds of MB and he has the original file, so it stays out of the backup.
+  const zips = S.manuals.filter(m => m.local), zid = new Set(zips.map(m => m.id)), zblob = new Set(zips.map(m => m.blobId));
+  out.stores.manuals = out.stores.manuals.filter(m => !zid.has(m.id)); out.stores.pages = out.stores.pages.filter(p => !zid.has(p.manualId));
+  const blobs = (await all('blobs')).filter(b => !zblob.has(b.id)); let i = 0;
   for (const b of blobs) { onProgress(++i / blobs.length); out.blobs.push({ id: b.id, type: b.type, name: b.name || '', data: await blobToBase64(b.blob) }); }
   return JSON.stringify(out);
 }
@@ -205,7 +220,7 @@ const carKey = v => v ? { name: v.name || '', year: v.year || '', make: v.make |
 export async function exportPack(manualIds = null) {
   const out = { app: 'garage', kind: 'manuals-pack', version: 1, exported: new Date().toISOString(), manuals: [] };
   for (const m of S.manuals) {
-    if (manualIds && !manualIds.includes(m.id)) continue;
+    if (m.local || (manualIds && !manualIds.includes(m.id))) continue;
     const b = m.blobId && await get('blobs', m.blobId); if (!b) continue;
     const v = S.vehicles.find(x => x.id === m.vehicleId), sp = S.specs.find(s => s.manualId === m.id);
     out.manuals.push({
@@ -261,7 +276,7 @@ export async function importBackup(text) {
   if (isPack(data)) return { pack: await importPack(data) };
   if (data?.app !== 'garage' || !data.stores) throw Error('That file is not a garage backup.');
   // In a synced garage the restore has to reach the other device too, including what the backup doesn't have.
-  const before = []; if (syncCode()) for (const s of SYNCED) if (s !== 'settings') for (const r of await all(s)) if (!(s === 'manuals' ? isOfficial(r) : r.local)) before.push({ s, k: r.id });
+  const before = []; if (syncCode()) for (const s of SYNCED) if (s !== 'settings') for (const r of await all(s)) if (!(s === 'manuals' ? staysHere(r) : r.local)) before.push({ s, k: r.id });
   await wipe();
   const d = await openDb();
   for (const [s, rows] of Object.entries(data.stores)) {

@@ -6,6 +6,7 @@ import * as ai from './ai.js';
 import { md } from './md.js';
 import { esc, uid, today } from './util.js';
 import { OFFICIAL, fetchUrl, carFor } from './catalog.js';
+import { openZip, readEntry, readZipPages, pageText, rankPages, excerpt, pageDoc } from './shopmanual.js';
 import { $, toast, veh, vehicles, thinking, aiErrText, needKey, vehLine } from './core.js';
 
 let pdfP = null;
@@ -19,10 +20,28 @@ export function loadPdf() {
 }
 
 const pageCache = new Map();
-export async function manPages(id) { if (!pageCache.has(id)) pageCache.set(id, db.pagesFor(id)); return pageCache.get(id); }
+export const isShop = m => m?.kind === 'zip';
+export async function manPages(id) { if (!pageCache.has(id)) pageCache.set(id, isShop(S.manuals.find(m => m.id === id)) ? db.bundlesFor(id) : db.pagesFor(id)); return pageCache.get(id); }
+/** Shop manuals on this device for a car. */
+export const shopManuals = vid => S.manuals.filter(m => isShop(m) && m.indexed && (!vid || m.vehicleId === vid));
+const zipCache = new Map();
+async function zipOf(m) { if (!zipCache.has(m.id)) zipCache.set(m.id, (async () => { const blob = await db.getBlob(m.blobId); if (!blob) throw Error('the file is no longer on this device'); return { blob, zip: await openZip(blob) }; })().catch(e => { zipCache.delete(m.id); throw e; })); return zipCache.get(m.id); }
+/** All the text of one page, for the AI to read. */
+export async function readManualPage(manualId, page, max = 14000) {
+  const m = S.manuals.find(x => x.id === manualId); if (!m) throw Error('No manual has that id.'); let text;
+  if (isShop(m)) { const { blob, zip } = await zipOf(m), f = zip.get('pages/' + page + '.html'); if (!f) throw Error('There is no page ' + page + ' in that manual.'); const p = pageText(new TextDecoder().decode(await readEntry(blob, f))); text = p.title + '\n' + p.path.slice(3).join(' > ') + '\n' + p.text; }
+  else text = (await manPages(m.id))[page - 1];
+  if (!text) throw Error('There is no readable text on page ' + page + '.');
+  return { manualId: m.id, manual: m.title, type: isShop(m) ? 'shop manual' : "owner's manual", page, text: text.slice(0, max), ...(text.length > max ? { cut: true } : {}) };
+}
+/** Shop manual pages for a question, best first. */
+export async function searchShop(query, vehicleId, limit = 5, max = 3500) {
+  const out = []; for (const m of shopManuals(vehicleId)) for (const h of rankPages(await manPages(m.id), query, limit)) out.push({ manualId: m.id, manual: m.title, type: 'shop manual', page: h.page, text: excerpt(h.text, query, max), score: h.score });
+  return out.sort((a, b) => b.score - a.score).slice(0, limit).map(({ score: _, ...h }) => h);
+}
 const STOP = new Set('the and for with that this from your you are was what how does can not have has into when then than will its out about which where should there their'.split(' '));
 export async function searchManuals(query, vehicleId, manualId, limit = 6) {
-  const mans = S.manuals.filter(m => m.indexed && (!manualId || m.id === manualId) && (!vehicleId || m.vehicleId === vehicleId));
+  const mans = S.manuals.filter(m => m.indexed && !isShop(m) && (!manualId || m.id === manualId) && (!vehicleId || m.vehicleId === vehicleId));
   const words = [...new Set(String(query).toLowerCase().match(/[a-z0-9]{3,}/g) || [])].filter(w => !STOP.has(w));
   if (!words.length || !mans.length) return [];
   const hits = [];
@@ -39,17 +58,35 @@ export async function searchManuals(query, vehicleId, manualId, limit = 6) {
 }
 
 function render() {
-  const html = vehicles().map(v => S.manuals.filter(m => m.vehicleId === v.id).map(m => `<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">${esc(v.name)}${m.pages ? ' · ' + m.pages + ' pages' : ''}${m.indexed ? '' : ' · not searchable yet'}${S.specs.find(s => s.manualId === m.id) ? ' · spec sheet built' : ''}</div></div><div class="row" style="gap:2px"><button class="ghost" data-openman="${esc(m.id)}">Open</button><button class="ghost" data-specman="${esc(m.id)}" data-ai>Specs</button><button class="ghost" data-delman="${esc(m.id)}" aria-label="Delete ${esc(m.title)}">Delete</button></div></div>`).join('')).join('');
+  const html = vehicles().map(v => S.manuals.filter(m => m.vehicleId === v.id).map(m => `<div class="item"><div><b>${esc(m.title)}</b><div class="small mute">${esc(v.name)}${isShop(m) ? ' · shop manual' : ''}${m.pages ? ' · ' + m.pages.toLocaleString() + ' pages' : ''}${isShop(m) ? ' · on this device only' : ''}${m.indexed ? '' : ' · not searchable yet'}${S.specs.find(s => s.manualId === m.id) ? ' · spec sheet built' : ''}</div></div><div class="row" style="gap:2px"><button class="ghost" data-openman="${esc(m.id)}">Open</button>${isShop(m) ? '' : `<button class="ghost" data-specman="${esc(m.id)}" data-ai>Specs</button>`}<button class="ghost" data-delman="${esc(m.id)}" aria-label="Delete ${esc(m.title)}">Delete</button></div></div>`).join('')).join('');
   $('#manList').innerHTML = html || '<p class="mute">No manuals yet. Add the first one below.</p>';
   $('#packCard').hidden = S.manuals.length > 0;
 }
 
+/** A shop manual zip: kept whole on this device, indexed once. */
+export async function addZip(file, { vehicleId, title }, progress = () => { }) {
+  const pages = await readZipPages(file, (p, t) => progress(.9 * p, t)), id = uid(); let blobId;
+  progress(.92, 'Saving it on this device…'); await navigator.storage?.persist?.().catch(() => { });
+  try {
+    blobId = await db.putBlob(file, file.name || title + '.zip', { local: true });
+    await db.putBundles(id, pages);
+    await db.put('manuals', { id, kind: 'zip', local: 1, vehicleId, title, blobId, size: file.size, created: Date.now(), pages: pages.length, indexed: true });
+  } catch (err) {
+    await db.delPages(id).catch(() => { }); await db.delBlob(blobId).catch(() => { });
+    throw /quota/i.test(err?.name + ' ' + err?.message) ? Error('There is not enough free space on this device for that manual. It needs about ' + Math.ceil(file.size / 1048576 + 50) + ' MB.') : err;
+  }
+  return { id, pages: pages.length };
+}
 async function upload(e) {
-  e.preventDefault(); const f = $('#mf-file').files[0], vid = $('#mf-vehicle').value; if (!f || !vid) return toast('Choose the vehicle and a PDF.');
-  const v = veh(vid), title = $('#mf-title').value.trim() || `${v?.name || ''} owner's manual`.trim();
+  e.preventDefault(); const f = $('#mf-file').files[0], vid = $('#mf-vehicle').value; if (!f || !vid) return toast('Choose the vehicle and a file.');
+  const zip = /\.zip$/i.test(f.name) || /zip/.test(f.type), v = veh(vid), title = $('#mf-title').value.trim() || `${v?.name || ''} ${zip ? 'shop' : "owner's"} manual`.trim();
   const bar = $('#mfBar'), msg = $('#mfMsg'), btn = e.target.querySelector('button.pri'); $('#mfProg').hidden = false; btn.disabled = true;
   const set = (p, t) => { bar.style.width = (p * 100).toFixed(1) + '%'; msg.textContent = t; };
   try {
+    if (zip) {
+      set(.01, 'Opening the zip…'); const { id, pages: n } = await addZip(f, { vehicleId: vid, title }, set);
+      set(1, `Done: ${n.toLocaleString()} pages are searchable. The assistant will look here first for repairs on ${v?.name || 'this car'}.`); e.target.reset(); openManual(id); btn.disabled = false; return;
+    }
     set(.02, 'Saving ' + (f.size / 1048576).toFixed(1) + ' MB on this device…');
     const { id, pages: n, empty } = await addManual(new Blob([f], { type: 'application/pdf' }), { vehicleId: vid, title, fileName: f.name }, (p, t) => set(.05 + .9 * p, t));
     set(1, `Done: ${n} pages are searchable.${empty > n / 2 ? ' Most pages have no text layer (a scanned manual), so search will be limited.' : ''}`);
@@ -196,10 +233,29 @@ export async function buildSpecs(manualId, out) {
 }
 
 /* ---------- viewer ---------- */
+let frameUrls = [];
+function clearFrame() { $('#mvFrame')?.remove(); frameUrls.forEach(u => URL.revokeObjectURL(u)); frameUrls = []; }
+let drawN = 0;
+async function drawZip() {
+  const n = ++drawN, m = MV.m, ps = await manPages(m.id), { blob, zip } = await zipOf(m);
+  if (!zip.has('pages/' + MV.page + '.html')) { const nx = ps.find(p => p[0] >= MV.page) || ps[ps.length - 1]; MV.page = nx[0]; }
+  const d = await pageDoc(blob, zip, MV.page); if (n !== drawN || MV.m !== m) { d.urls.forEach(u => URL.revokeObjectURL(u)); return; }
+  clearFrame(); frameUrls = d.urls; $('#mvCanvas').hidden = true; $('#mvPage').value = MV.page; $('#mvOf').textContent = '';
+  const fr = document.createElement('iframe'); fr.id = 'mvFrame'; fr.title = 'Manual page'; fr.setAttribute('sandbox', 'allow-same-origin'); fr.dataset.page = MV.page; // no scripts can run in it
+  fr.onload = () => { const doc = fr.contentDocument; if (!doc?.body) return; doc.body.style.zoom = MV.zoom; doc.addEventListener('click', e => { const a = e.target.closest?.('a'); if (!a) return; e.preventDefault(); if (a.dataset.pg) { MV.page = +a.dataset.pg; draw(); } }); };
+  fr.srcdoc = d.html; $('#mvWrap').append(fr);
+}
+const draw = () => isShop(MV.m) ? drawZip().catch(err => { $('#mvEmpty').hidden = false; $('#mvEmpty').textContent = 'That page could not be opened (' + (err.message || 'error') + ').'; }) : drawPage();
+async function turn(d) {
+  if (!isShop(MV.m)) { MV.page += d; return draw(); }
+  const ps = await manPages(MV.m.id), nx = d > 0 ? ps.find(p => p[0] > MV.page) : ps.findLast(p => p[0] < MV.page); if (nx) { MV.page = nx[0]; draw(); }
+}
 const MV = { m: null, pdf: null, loaded: null, page: 1, zoom: 1, task: null };
 export async function openManual(id, page = 1) {
   const m = S.manuals.find(x => x.id === id); if (!m) return;
   MV.m = m; MV.page = page; $('#mvTitle').textContent = m.title; $('#mvEmpty').hidden = true; $('#mvHits').innerHTML = '';
+  if (isShop(m)) { if (MV.pdf) { MV.pdf.destroy(); MV.pdf = null; } MV.loaded = id; return draw(); }
+  clearFrame(); $('#mvCanvas').hidden = false;
   try {
     const L = await loadPdf();
     if (MV.loaded !== id) { $('#mvOf').textContent = 'loading…'; MV.pdf?.destroy(); const b = await db.getBlob(m.blobId); if (!b) throw Error(db.syncCode() ? 'it is still on its way from your other device' : 'missing'); MV.pdf = await L.getDocument({ data: new Uint8Array(await b.arrayBuffer()) }).promise; MV.loaded = id; }
@@ -221,9 +277,9 @@ async function askManual(e) {
   out.innerHTML = thinking('Searching the manual…');
   try {
     const r = await ai.runAgent({
-      system: `Answer questions from the owner's manual "${m.title}" (manual id ${m.id}). Use the search_manual tool (try 2-3 phrasings with the manual's own wording), and use only what the manual says. Cite each fact right after it as [[m:${m.id}:PAGE]]. Be concise; give steps as a numbered list. If the manual doesn't cover it, say so plainly.`,
+      system: `Answer questions from the ${isShop(m) ? 'shop' : "owner's"} manual "${m.title}" (manual id ${m.id}). Use the search_manual tool (try 2-3 phrasings with the manual's own wording), and use only what the manual says. Cite each fact right after it as [[m:${m.id}:PAGE]]. Be concise; give steps as a numbered list. If the manual doesn't cover it, say so plainly.`,
       messages: [{ role: 'user', content: q }],
-      tools: [{ name: 'search_manual', description: "Keyword search of this manual. Returns page excerpts with page numbers.", input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, run: async i => { out.innerHTML = thinking('Searching for “' + i.query + '”…'); const r = await searchManuals(String(i.query || ''), null, m.id); return r.length ? r.map(({ page, text }) => ({ page, text })) : 'No matches. Try other words.'; } }],
+      tools: [...(isShop(m) ? [{ name: 'read_manual_page', description: 'All the text of one page of this manual.', input_schema: { type: 'object', properties: { page: { type: 'integer' } }, required: ['page'] }, run: async i => readManualPage(m.id, +i.page) }] : []), { name: 'search_manual', description: "Keyword search of this manual. Returns page excerpts with page numbers.", input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] }, run: async i => { out.innerHTML = thinking('Searching for “' + i.query + '”…'); const r = isShop(m) ? (await searchShop(String(i.query || ''), m.vehicleId, 6)).filter(h => h.manualId === m.id) : await searchManuals(String(i.query || ''), null, m.id); return r.length ? r.map(({ page, text }) => ({ page, text })) : 'No matches. Try other words.'; } }],
       onText: t => out.innerHTML = md(t),
     });
     out.innerHTML = md(r.text);
@@ -246,24 +302,25 @@ export function init() {
     const sb = e.target.closest('[data-specman]'); if (sb) { openManual(sb.dataset.specman, 1); buildSpecs(sb.dataset.specman, $('#maOut')); return; }
     const b = e.target.closest('[data-delman]'); if (!b) return; const id = b.dataset.delman, m = S.manuals.find(x => x.id === id); if (!m) return;
     if (Date.now() - (armed[id] || 0) > 4000) { armed[id] = Date.now(); b.textContent = 'Tap again'; setTimeout(() => b.textContent = 'Delete', 4000); return; }
-    await db.delPages(id); await db.delBlob(m.blobId); await db.del('manuals', id); pageCache.delete(id); if (MV.loaded === id) { MV.pdf?.destroy(); MV.pdf = null; MV.loaded = null; MV.m = null; $('#mvCanvas').height = 0; $('#mvEmpty').hidden = false; }
+    await db.delPages(id); await db.delBlob(m.blobId); await db.del('manuals', id); pageCache.delete(id); zipCache.delete(id); if (MV.loaded === id) { clearFrame(); MV.pdf?.destroy(); MV.pdf = null; MV.loaded = null; MV.m = null; $('#mvCanvas').height = 0; $('#mvEmpty').hidden = false; }
     toast('Manual deleted');
   });
   document.addEventListener('click', e => { const g = e.target.closest('[data-gospec]'); if (g) setTimeout(() => document.querySelector('#carTabs [data-tab="specs"]')?.click(), 50); });
-  $('#mvPrev').onclick = () => { MV.page--; drawPage(); }; $('#mvNext').onclick = () => { MV.page++; drawPage(); };
-  $('#mvPage').addEventListener('change', e => { MV.page = +e.target.value; drawPage(); });
-  $('#mvZoom').onclick = () => { MV.zoom = MV.zoom >= 2 ? 1 : MV.zoom + .5; $('#mvZoom').textContent = MV.zoom > 1 ? 'Zoom ' + MV.zoom + '×' : 'Zoom'; drawPage(); };
+  $('#mvPrev').onclick = () => turn(-1); $('#mvNext').onclick = () => turn(1);
+  $('#mvPage').addEventListener('change', e => { MV.page = +e.target.value; draw(); });
+  $('#mvZoom').onclick = () => { MV.zoom = MV.zoom >= 2 ? 1 : MV.zoom + .5; $('#mvZoom').textContent = MV.zoom > 1 ? 'Zoom ' + MV.zoom + '×' : 'Zoom'; draw(); };
   let findT;
   $('#mvFind').addEventListener('input', e => {
     clearTimeout(findT); findT = setTimeout(async () => {
       const q = e.target.value.trim().toLowerCase(); if (!MV.m || q.length < 3) { $('#mvHits').innerHTML = ''; return; }
+      if (isShop(MV.m)) { const r = rankPages(await manPages(MV.m.id), q, 12); $('#mvHits').innerHTML = r.length ? r.map(h => { const [t, p] = h.text.split('\n'); return `<button class="ghost" data-pg="${h.page}" style="min-height:36px;padding:2px 6px;text-align:left">${esc(t)} <span class="mute">${esc(p.split(' > ').slice(-3, -1).join(' > '))}</span></button>`; }).join('') : '<span class="mute">Not found.</span>'; return; }
       const pages = await manPages(MV.m.id), hits = []; pages.forEach((t, i) => { if (t && t.toLowerCase().includes(q)) hits.push(i + 1); });
       $('#mvHits').innerHTML = hits.length ? '<span class="mute">Found on:</span>' + hits.slice(0, 30).map(p => `<button class="ghost" data-pg="${p}" style="min-height:36px;padding:0 6px">${p}</button>`).join('') : '<span class="mute">Not found.</span>';
     }, 250);
   });
-  $('#mvHits').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (b) { MV.page = +b.dataset.pg; drawPage(); } });
+  $('#mvHits').addEventListener('click', e => { const b = e.target.closest('[data-pg]'); if (b) { MV.page = +b.dataset.pg; draw(); } });
   $('#maForm').addEventListener('submit', askManual);
   addEventListener('resize', () => { if (!$('#v-manuals').hidden && MV.pdf) { clearTimeout(MV.rt); MV.rt = setTimeout(drawPage, 200); } });
 }
 export { render };
-export function enter() { if (!MV.m) { const first = S.manuals.find(m => m.indexed); if (first) openManual(first.id, 1); } }
+export function enter() { if (!MV.m) { const first = S.manuals.find(m => m.indexed && !isShop(m)) || S.manuals.find(m => m.indexed); if (first) openManual(first.id, 1); } }

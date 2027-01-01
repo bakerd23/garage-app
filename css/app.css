@@ -286,3 +286,7 @@ body.locked .giver-only{display:none!important}
 .tipsteps{margin:0;padding-left:22px;display:grid;gap:6px}
 .tipsteps svg{width:20px;height:20px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 summary{cursor:pointer;min-height:32px}
+#mvFrame{width:100%;height:74vh;border:0;background:#fff;border-radius:2px;display:block}
+#mvCanvas[hidden]{display:none}
+.unv{background:#c62828;color:#fff;padding:0 6px;border-radius:3px;font-weight:600;font-size:calc(13px*var(--ts));white-space:nowrap}
+.srcnote{margin-top:8px;padding:8px 12px;border-radius:6px;border-left:4px solid #c62828;background:light-dark(#fdecea,#3a1f1d);font-size:calc(14px*var(--ts))}

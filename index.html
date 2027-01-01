@@ -315,11 +315,12 @@ if (!(/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'Mac
       <div class="small" id="packMsg" role="status"></div>
     </div>
     <form id="manForm" class="card" style="margin-top:20px;display:grid;gap:10px">
-      <h3>Add a manual (PDF)</h3>
+      <h3>Add a manual</h3>
       <p class="small mute" style="margin:0">Owner's manuals are free on the automaker's owner website. Every page is read and indexed on this device; then <span class="ainame">Gemini</span> builds the car's spec sheet and maintenance schedule from it, with page links.</p>
+      <p class="small mute" style="margin:0">A shop manual can be a PDF, or a zip of web pages: choose the zip just as it was downloaded. A zip stays on this device only, so add it on each device where you want it. When you ask about a repair, the pages that matter are sent to the AI.</p>
       <label>Vehicle<select id="mf-vehicle" class="vsel" required></select></label>
       <label>Title<input id="mf-title" placeholder="2018 Flex Owner's Manual"></label>
-      <label>PDF file<input id="mf-file" type="file" accept="application/pdf" required></label>
+      <label>PDF or zip file<input id="mf-file" type="file" accept="application/pdf,.zip,application/zip,application/x-zip-compressed" required></label>
       <label class="small" style="display:flex;gap:8px;align-items:center;color:var(--ink)" data-ai><input type="checkbox" id="mf-auto" checked style="width:20px;min-height:20px"> Build the spec sheet with AI after reading</label>
       <button class="pri">Upload and read</button>
       <div id="mfProg" hidden><div class="prog"><i id="mfBar"></i></div><div class="small mute" id="mfMsg"></div></div>
