@@ -15,7 +15,7 @@ test('send to phone: arrives whole and searchable, resumes after a drop, and is 
   await pc.page.evaluate(() => 0); await pc.page.selectOption('#mf-vehicle', { label: 'Frenchy · 2015 Wrangler' });
   await pc.page.setInputFiles('#mf-file', { name: 'shop.zip', mimeType: 'application/zip', buffer: makeZip(big) }); await pc.page.click('#manForm button.pri'); await expect(pc.page.locator('#mfMsg')).toContainText('Done: 3 pages', { timeout: 20000 });
   await expect(ph.page.locator('#shareCard')).toBeHidden();
-  await pc.page.click('[data-sendman]'); await expect(pc.page.locator('#shareMsg')).toContainText('Ready.', { timeout: 15000 });
+  await pc.page.click('[data-sendman]'); await expect(pc.page.locator('#shareCard')).toBeInViewport(); await pc.page.waitForTimeout(900); await pc.page.click('[data-sendman]'); await expect(pc.page.locator('#shareMsg')).toContainText('Ready.', { timeout: 15000 }); await pc.page.click('[data-sendman]'); await pc.page.waitForTimeout(2500); await expect(pc.page.locator('#shareMsg')).toContainText('Ready.');
   // The phone drops out after its third part is saved.
   await ph.page.evaluate(async () => { const { db } = window.__garage, P = RTCPeerConnection.prototype, a = P.setLocalDescription; window.__n = 0; P.setLocalDescription = function (...x) { window.__pc = this; return a.apply(this, x); }; const t = setInterval(async () => { if ((await db.all('blobs')).filter(b => b.part).length >= 3) { clearInterval(t); window.__pc.close(); window.__cut = true; } }, 5); });
   await ph.page.click('#shareGet', { timeout: 15000 });

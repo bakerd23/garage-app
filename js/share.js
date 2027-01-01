@@ -23,7 +23,7 @@ function show(patch) {
   $('#shareMsg').textContent = ST.text; $('#shareProg').hidden = !(ST.p > 0); $('#shareBar').style.width = (ST.p * 100).toFixed(1) + '%';
   $('#shareGet').hidden = ST.mode !== 'offer'; $('#shareStop').textContent = ST.mode === 'done' ? 'Close' : ST.mode === 'offer' ? 'Not now' : 'Stop'; $('#shareStop').hidden = false;
 }
-async function awake() { try { return await navigator.wakeLock?.request('screen'); } catch { return null; } }
+async function awake() { try { return await Promise.race([navigator.wakeLock?.request('screen'), wait(1000)]); } catch { return null; } }
 async function gathered(pc) { if (pc.iceGatheringState !== 'complete') await Promise.race([wait(timing.gather), new Promise(r => pc.addEventListener('icegatheringstatechange', () => pc.iceGatheringState === 'complete' && r()))]); return { type: pc.localDescription.type, sdp: pc.localDescription.sdp }; }
 /** Settles when the channel opens; rejects if the two devices can't reach each other. */
 const opened = (pc, ch) => new Promise((res, rej) => {
@@ -35,16 +35,16 @@ const NO_ROUTE = "The two devices couldn't reach each other. Put both on the sam
 
 /* ---------- the device that has the manual ---------- */
 export async function send(id) {
-  const m = S.manuals.find(x => x.id === id); if (!m) return; stop();
-  const me = run = { stop: false, pc: null }, lock = await awake(), end = Date.now() + FRESH;
-  show({ mode: 'send', p: 0, text: 'Getting it ready…' });
+  const m = S.manuals.find(x => x.id === id); if (!m || run?.sending === id) return; stop(); // a second tap leaves the request that is already out alone
+  const me = run = { stop: false, pc: null, sending: id }; show({ mode: 'send', p: 0, text: 'Getting it ready…' });
+  const lock = await awake(), end = Date.now() + FRESH;
   try {
     const zip = await db.getBlob(m.blobId); if (!zip) throw Error('The manual is no longer on this device.');
     const body = new Blob([zip, JSON.stringify(await manPages(m.id))]), info = { id: m.id, blobId: m.blobId, title: m.title, vehicleId: m.vehicleId, pages: m.pages, size: zip.size, total: body.size };
     for (let tries = 0; !me.stop;) {
       if (Date.now() > end) throw Error('Nothing picked it up, so this stopped. Tap Send again when the other device is ready.');
       const pc = me.pc = new RTCPeerConnection(ICE), ch = pc.createDataChannel('manual'), sid = crypto.randomUUID(); ch.binaryType = 'arraybuffer';
-      await pc.setLocalDescription(await pc.createOffer()); const offer = await gathered(pc);
+      await pc.setLocalDescription(await pc.createOffer()); const offer = await gathered(pc); if (me.stop) { pc.close(); break; }
       await post('answer', { none: 1 }); await post('offer', { sid, t: Date.now(), offer, info });
       show({ text: tries ? 'The connection dropped. On the other device, tap Load it here to carry on.' : 'Ready. On the other device, open Manuals in this app and tap Load it here. Both need the same Wi-Fi. Keep this page open.' });
       let a = {}; while (!me.stop && Date.now() < end) { a = await read('answer').catch(() => ({})); if (a.sid === sid) break; await wait(timing.poll); }
@@ -54,8 +54,9 @@ export async function send(id) {
       catch (e) { if (e.message === 'no-route') { show({ text: NO_ROUTE }); await wait(timing.look); } else if (e.said) throw e; }
       finally { pc.close(); }
     }
-  } catch (e) { if (!me.stop) { console.warn('share', e); show({ mode: 'done', p: 0, text: e.kind === 'offline' ? 'No internet connection. The devices need it to find each other.' : e.kind ? 'The devices could not find each other just now. Try again in a minute.' : e.message }); } }
-  finally { lock?.release?.().catch(() => { }); post('offer', { none: 1 }).catch(() => { }); post('answer', { none: 1 }).catch(() => { }); if (run === me) run = null; }
+  } catch (e) { if (!me.stop) { console.warn('share', e); note('share', 'send: ' + (e.kind || e.message)); show({ mode: 'done', p: 0, text: e.kind === 'offline' ? 'No internet connection. The devices need it to find each other.' : e.kind ? 'The devices could not find each other just now. Try again in a minute.' : e.message }); } }
+  finally { lock?.release?.().catch(() => { }); if (run === me) run = null;
+    if (!run?.sending) { post('offer', { none: 1 }).catch(() => { }); post('answer', { none: 1 }).catch(() => { }); } } // never blanks a newer request
 }
 /** Streams the parts the other side is missing, never more than a few ahead of what it has saved. */
 function give(pc, ch, body, progress) {
@@ -125,6 +126,6 @@ export function stop() { if (run) { run.stop = true; run.pc?.close(); run = null
 
 export function init() {
   $('#shareGet').onclick = () => receive(); $('#shareStop').onclick = stop;
-  $('#manList').addEventListener('click', e => { const b = e.target.closest('[data-sendman]'); if (!b) return; if (!globalThis.RTCPeerConnection) return toast("This browser can't send manuals."); send(b.dataset.sendman); $('#shareCard').scrollIntoView({ block: 'center' }); });
+  $('#manList').addEventListener('click', e => { const b = e.target.closest('[data-sendman]'); if (!b) return; if (!globalThis.RTCPeerConnection) return toast("This browser can't send manuals."); send(b.dataset.sendman); $('#shareCard').scrollIntoView({ block: 'center' }); toast('Getting the manual ready to send. Watch the card on this page.'); });
   if (globalThis.RTCPeerConnection) looking ??= setInterval(look, timing.look);
 }
