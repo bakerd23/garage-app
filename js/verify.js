@@ -41,7 +41,7 @@ function supports(c, page) {
     let unitOk = new RegExp('^\\s*-?\\s*(?:' + UNITS.find(x => x[0] === c.unit)[1] + ')', 'i').test(after);
     if (!unitOk && row) { // a table: the unit is in the heading of the same column
       const col = lines[i].slice(0, m.index).split(' | ').length - 1;
-      for (let h = i - 1; h >= 0 && lines[h].includes(' | '); h--) if (ev.test(lines[h].split(' | ')[col] || '')) { unitOk = true; break; }
+      for (let h = i - 1; h >= 0 && (lines[h].includes(' | ') || lines[h] === '…'); h--) if (ev.test(lines[h].split(' | ')[col] || '')) { unitOk = true; break; }
     }
     if (!unitOk) continue;
     const near = subject(lines.slice(Math.max(0, i - (row ? 0 : 2)), i + 1).join(' ')); if (!row) title.forEach(w => near.add(w));
@@ -60,11 +60,11 @@ const CREDIT = /\b(factory (?:service|repair|shop) manual|service manual|shop ma
 export function verify(text, pages, { known = new Set() } = {}) {
   let bad = 0;
   const seen = new Set([...pages.map(p => p.manualId + ':' + p.page), ...known]);
-  let t = String(text || '').replace(/ ?\[\[unverified\]\]/g, '').replace(/\s?\[\[m:([\w-]+):(\d+)\]\]/g, (m, id, p) => { if (seen.has(id + ':' + p)) return m; bad++; return ''; });
+  let t = String(text || '').replace(/ ?\[\[unverified[^\]]*\]\]/g, '').replace(/\s?\[\[m:([\w-]+):(\d+)\]\]/g, (m, id, p) => { if (seen.has(id + ':' + p)) return m; bad++; return ''; });
   const un = claims(t).filter(c => !pages.some(p => supports(c, p.text)));
   const credit = !pages.some(p => p.shop) && t.split(/(?<=[.!?])\s+|\n/).some(s => CREDIT.test(s) && !DENY.test(s));
   const ends = [...new Set(un.map(c => c.end))].sort((a, b) => b - a);
-  for (const e of ends) { const line = t.slice(t.lastIndexOf('\n', e - 1) + 1, e), row = /\|\s*$/.test(line), at = row ? t.lastIndexOf('|', e - 1) : e; t = t.slice(0, at).replace(/[ \t]+$/, '') + ' [[unverified]]' + (row ? ' ' : '') + t.slice(at); }
+  for (const e of ends) { const line = t.slice(t.lastIndexOf('\n', e - 1) + 1, e), row = /\|\s*$/.test(line), at = row ? t.lastIndexOf('|', e - 1) : e; t = t.slice(0, at).replace(/[ \t]+$/, '') + ` [[unverified: ${[...new Set(un.filter(c => c.end === e).map(c => c.label))].join(', ')}]]` + (row ? ' ' : '') + t.slice(at); }
   return { text: t, unverified: [...new Map(un.map(c => [c.label.toLowerCase(), c])).values()], credit, badCites: bad };
 }
 

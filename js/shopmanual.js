@@ -115,7 +115,9 @@ export function excerpt(text, query, max = 3500) {
   if (text.length <= max) return text;
   const ws = terms(query), lines = text.split('\n'), keep = new Set([0, 1, 2, 3, 4]); let n = lines.slice(0, 5).join('\n').length;
   const sc = lines.map((l, i) => { const x = l.toLowerCase(); return [ws.reduce((a, w) => a + x.includes(w), 0), i]; }).filter(([s]) => s).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  for (const [, i] of sc) for (const k of [i, i - 1, i + 1]) if (k >= 0 && k < lines.length && !keep.has(k) && n + lines[k].length < max) { keep.add(k); n += lines[k].length + 1; }
+  // A table row means nothing without its table's heading row (the units), so that comes along, and first.
+  const top = i => { if (!lines[i].includes(' | ')) return i; while (i > 0 && lines[i - 1].includes(' | ')) i--; return i; };
+  for (const [, i] of sc) for (const k of [top(i), i, i - 1, i + 1]) if (k >= 0 && k < lines.length && !keep.has(k) && n + lines[k].length < max) { keep.add(k); n += lines[k].length + 1; }
   const ks = [...keep].sort((a, b) => a - b).filter(k => k < lines.length);
   return ks.map((k, i) => (i && ks[i - 1] !== k - 1 ? '…\n' : '') + lines[k]).join('\n') + '\n(Part of a long page. Use read_manual_page for all of it.)';
 }
