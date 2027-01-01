@@ -79,8 +79,40 @@ export function recall(query, vid = null, limit = 8) {
 }
 
 /* ---------- writing memories ---------- */
-export async function remember({ vehicleId = null, text, source = { kind: 'you' }, date = today() }) {
+const SIDES = ['front', 'rear', 'left', 'right', 'driver', 'passenger', 'upper', 'lower', 'inner', 'outer', 'intake', 'exhaust'], NEG = /\b(not|no|never|without|isn't|wasn't|didn't|won't)\b/i;
+const facts = (t, vid) => {
+  const v = veh(vid), own = new Set(words([v?.name, v?.year, v?.make, v?.model, 'rob'].join(' ')));
+  const day = /\b\d{4}-\d{2}-\d{2}\b/g, all = (String(t).replace(day, ' ').toLowerCase().match(/[a-z0-9.]*[a-z0-9]/g) || []);
+  return { w: new Set(words(all.join(' ')).filter(w => !own.has(w))), n: new Set(all.filter(x => /\d/.test(x) && !own.has(x))), d: new Set(String(t).match(day) || []), s: SIDES.filter(x => all.includes(x)).join(), neg: NEG.test(t) };
+};
+const within = (a, b) => [...a].every(x => b.has(x));
+/** Is b the same memory as a, told again or brought up to date? Different numbers, sides or days mean it is another fact. */
+export function sameMemory(a, b, vid = null) {
+  const x = facts(a, vid), y = facts(b, vid), small = Math.min(x.w.size, y.w.size); if (small < 3 || x.s !== y.s) return false;
+  if (!(within(x.n, y.n) || within(y.n, x.n)) || !(within(x.d, y.d) || within(y.d, x.d))) return false;
+  return [...x.w].filter(w => y.w.has(w)).length / small >= .8;
+}
+/** Only memories the app wrote from a conversation can be rewritten by it. What he typed or edited, and Ford's schedule, stay as they are. */
+const own = (n, vid) => n && n.source?.kind === 'chat' && !n.edited && (n.vehicleId || null) === (vid || null);
+/** Puts a newer version in place of one or more memories. The first keeps its id, so older citations still work, and the old wording is kept in `was`. */
+async function supersede(olds, text, source, date) {
+  const [keep, ...rest] = olds, was = [...olds.flatMap(n => [...(n.was || []), { text: n.text, date: n.date }])].slice(-20);
+  const n = await db.put('notes', { ...keep, text: text.slice(0, 600), source, date, updated: Date.now(), was });
+  for (const o of rest) await db.del('notes', o.id);
+  return n;
+}
+export async function remember({ vehicleId = null, text, source = { kind: 'you' }, date = today(), replaces = [] }) {
   text = String(text || '').trim(); if (!text) return null;
+  if (source.kind === 'chat') {
+    const ids = new Set((Array.isArray(replaces) ? replaces : []).map(x => String(x).replace(/^\[*n:|\]+$/g, '')));
+    const named = S.notes.filter(n => ids.has(n.id) && own(n, vehicleId)), like = S.notes.filter(n => !named.includes(n) && own(n, vehicleId) && sameMemory(n.text, text, vehicleId)).sort(byNew);
+    const olds = [...named, ...like];
+    if (olds.length) {
+      const o = olds[0], a = facts(text, vehicleId), b = facts(o.text, vehicleId);
+      if (olds.length === 1 && !named.length && a.neg === b.neg && within(a.w, b.w) && within(a.n, b.n)) return o; // nothing new in it
+      return supersede(olds, text, source, date);
+    }
+  }
   const dup = S.notes.find(n => n.vehicleId === (vehicleId || null) && n.text.toLowerCase() === text.toLowerCase()); if (dup) return dup;
   return db.put('notes', { id: uid(), vehicleId: vehicleId || null, text: text.slice(0, 600), source, date, created: Date.now() });
 }
@@ -91,33 +123,33 @@ const LEARN_SCHEMA = {
   properties: {
     title: { type: 'string', description: 'A short title for the whole conversation, 3-7 words, like "Zorro P0171 lean code"' },
     summary: { type: 'string', description: 'One or two sentences: what was discussed and where it ended up' },
-    notes: { type: 'array', description: 'New durable facts worth remembering. Empty if nothing new.', items: { type: 'object', properties: { vehicleId: { type: ['string', 'null'], description: 'Vehicle id, or null for the whole garage' }, text: { type: 'string', description: 'One self-contained sentence with dates, mileage, readings and part numbers where known' } }, required: ['text'] } },
+    notes: { type: 'array', description: 'New or changed durable facts worth remembering. Empty if nothing new.', items: { type: 'object', properties: { replaces: { type: 'array', items: { type: 'string' }, description: 'Ids of every remembered item this one updates, corrects or repeats. They are removed and this takes their place. Empty for a brand new fact.' }, vehicleId: { type: ['string', 'null'], description: 'Vehicle id, or null for the whole garage' }, text: { type: 'string', description: 'One self-contained sentence with dates, mileage, readings and part numbers where known' } }, required: ['text'] } },
   },
   required: ['title', 'summary', 'notes'],
 };
 
 /**
  * Read a saved conversation and keep what's worth remembering: a title, a summary, and new memory notes.
- * Only the turns since the last time it was read are new; earlier turns are context. Returns the new notes.
+ * Only the turns since the last time it was read are new; earlier turns are context. Returns the notes added or updated.
  */
 export async function learnFromChat(chat) {
   const msgs = chat?.msgs || [], from = chat.learned || 0;
   if (!ai.hasKey() || msgs.length < 2 || from >= msgs.length || !msgs.some((m, i) => i >= from && m.role === 'assistant' && m.text)) return [];
   const vids = new Set([chat.vehicleId, ...vehicles().filter(v => msgs.some(m => m.text.toLowerCase().includes(v.name.toLowerCase()))).map(v => v.id)].filter(Boolean));
-  const existing = S.notes.filter(n => !n.vehicleId || vids.has(n.vehicleId)).map(n => `- ${veh(n.vehicleId)?.name || 'garage'}: ${n.text}`).join('\n') || '(none)';
+  const existing = S.notes.filter(n => !n.vehicleId || vids.has(n.vehicleId)).map(n => `- [${n.id}] ${veh(n.vehicleId)?.name || 'garage'}: ${n.text}`).join('\n') || '(none)';
   const convo = msgs.map((m, i) => `${i < from ? '(earlier) ' : ''}${m.role === 'user' ? 'HE' : 'ASSISTANT'}: ${m.text.slice(0, 2500)}`).join('\n\n');
   const r = await ai.extract({
     model: ai.modelFor('quick'), max_tokens: 1500,
     system: 'You keep the long-term memory of a home mechanic\'s garage app, so future conversations can pick up where this one left off.',
-    content: `Today: ${today()}.\nVehicles:\n${vehicles().map(v => '- ' + vehLine(v)).join('\n')}\n\nAlready remembered (do not repeat these):\n${existing}\n\nConversation (turns marked "(earlier)" were already read):\n${convo}\n\nWrite down only durable facts about HIS cars and HIS work that a mechanic friend would want to recall next time: symptoms he reported and when, readings and test results, codes, what he did or replaced (with part numbers, mileage and dates), what was ruled out, decisions, plans ("will replace the PCV valve this weekend"), and his preferences. Skip general advice, manual facts and anything already remembered. If a fact updates an earlier one, write the updated version. Zero notes is a fine answer.`,
+    content: `Today: ${today()}.\nVehicles:\n${vehicles().map(v => '- ' + vehLine(v)).join('\n')}\n\nAlready remembered (do not repeat these):\n${existing}\n\nConversation (turns marked "(earlier)" were already read):\n${convo}\n\nWrite down only durable facts about HIS cars and HIS work that a mechanic friend would want to recall next time: symptoms he reported and when, readings and test results, codes, what he did or replaced (with part numbers, mileage and dates), what was ruled out, decisions, plans ("will replace the PCV valve this weekend"), and his preferences. Skip general advice, manual facts and anything already remembered. Never record a torque, size, product choice or procedure as fact because the ASSISTANT said it: only what he did, measured or decided. Keep one memory per subject: when something already remembered has moved on (a plan changed, a part arrived, a job was finished, a fact was corrected), write one complete up-to-date version and list the ids it takes the place of in "replaces". Don't write a new version just to reword it. Zero notes is a fine answer.`,
     name: 'remember', description: 'Save the conversation summary and new memories', schema: LEARN_SCHEMA,
   });
   const added = [];
   for (const n of (r.notes || []).slice(0, 8)) {
     // null means the whole garage; an id or a car's name means that car; anything unrecognized goes to the car this conversation was about.
     const vid = n.vehicleId == null || n.vehicleId === '' ? null : veh(String(n.vehicleId)) ? String(n.vehicleId) : (vehicles().find(v => v.name.toLowerCase() === String(n.vehicleId).toLowerCase())?.id ?? (vids.size === 1 ? [...vids][0] : null));
-    const saved = await remember({ vehicleId: vid, text: n.text, source: { kind: 'chat', id: chat.id, title: r.title || chat.title } });
-    if (saved && !added.includes(saved)) added.push(saved);
+    const before = JSON.stringify(S.notes), saved = await remember({ vehicleId: vid, text: n.text, replaces: n.replaces, source: { kind: 'chat', id: chat.id, title: r.title || chat.title } });
+    if (saved && JSON.stringify(S.notes) !== before) { const i = added.findIndex(x => x.id === saved.id); i >= 0 ? added[i] = saved : added.push(saved); }
   }
   const cur = S.chats.find(c => c.id === chat.id) || chat;
   await db.put('chats', { ...cur, title: r.title || cur.title, summary: r.summary || cur.summary || '', learned: msgs.length });

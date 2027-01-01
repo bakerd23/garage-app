@@ -45,7 +45,7 @@ export async function handleClick(e) {
   const ed = e.target.closest('[data-medit]'); if (ed) {
     const n = S.notes.find(x => x.id === ed.dataset.medit); if (!n) return true;
     openDlg('Edit memory', `<label style="grid-column:1/-1">What it should remember<textarea name="text" style="min-height:110px">${esc(n.text)}</textarea></label><label style="grid-column:1/-1">Car<select name="vehicleId"><option value="">Whole garage</option>${vehicles().map(v => `<option value="${esc(v.id)}"${v.id === n.vehicleId ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>`,
-      async fd => { const t = String(fd.text || '').trim(); if (!t) { toast('Type something, or use Forget instead.'); return false; } await db.put('notes', { ...n, text: t.slice(0, 600), vehicleId: fd.vehicleId || null }); toast('Memory updated'); });
+      async fd => { const t = String(fd.text || '').trim(); if (!t) { toast('Type something, or use Forget instead.'); return false; } await db.put('notes', { ...n, edited: 1, text: t.slice(0, 600), vehicleId: fd.vehicleId || null }); toast('Memory updated'); });
     return true;
   }
   const dl = e.target.closest('[data-mdel]'); if (dl) {

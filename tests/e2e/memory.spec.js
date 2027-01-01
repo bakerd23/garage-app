@@ -140,3 +140,22 @@ test("FORScan: Ford PID names, the fuel-trim map, X-Y plot, trends, a logging pl
   expect(JSON.stringify(analysis)).toContain('Fuel trim map'); expect(JSON.stringify(analysis)).toContain('Earlier saved logs of this car');
   expect(errors).toEqual([]);
 });
+
+test('memories are brought up to date instead of piling up; what he typed is never rewritten', async ({ page }) => {
+  await boot(page, { key: true, provider: 'gemini', hash: 'ask' }); await withoutFordNotes(page); const zid = await carId(page, 'Zorro'); let n = 0, seen = '';
+  const notes = () => page.evaluate(() => window.__garage.S.notes.map(x => ({ id: x.id, text: x.text, was: (x.was || []).length, kind: x.source.kind })));
+  await page.evaluate(async z => { const m = await import('/js/memory.js'); await m.remember({ vehicleId: z, text: 'Belt squeal when cold, I think the idler pulley', source: { kind: 'you' } }); }, zid);
+  const mine = (await notes())[0].id;
+  await mockAI(page, body => {
+    if (forced(body) !== 'remember') return 'Noted.';
+    n++; seen = JSON.stringify(body.messages); const old = (seen.match(/\[(\w+)\] Zorro: Squeal/) || [])[1];
+    const text = n === 1 ? 'Squeal from the belt area since 2026-11-02' : n === 2 ? 'Squeal from the belt area since 2026-11-02, suspected idler pulley' : n === 3 ? 'Idler pulley replaced on 2026-11-09, which cured the noise' : 'Idler pulley replaced on 2026-11-09';
+    return { sse: sseTool('remember', { title: 'Belt', summary: 's', notes: [{ vehicleId: zid, text, replaces: n === 3 ? [old, mine] : [] }] }) };
+  });
+  await page.selectOption('#askV', zid); let first;
+  for (let i = 1; i <= 4; i++) {
+    await page.fill('#askIn', 'Update ' + i); await page.click('#askSend'); await expect(page.locator('#askStop')).toBeHidden(); await page.click('#askNew'); await expect.poll(() => n).toBe(i); await page.waitForTimeout(300);
+    const a = (await notes()).filter(x => x.kind === 'chat'); expect(a.length).toBe(1); first ||= a[0].id; expect(a[0].id).toBe(first); expect(a[0].was).toBe([0, 1, 2, 2][i - 1]);
+  }
+  const all = await notes(); expect(all.find(x => x.kind === 'chat').text).toContain('cured the noise'); expect(all.find(x => x.id === mine).text).toBe('Belt squeal when cold, I think the idler pulley'); expect(all.length).toBe(2);
+});

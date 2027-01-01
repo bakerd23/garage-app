@@ -111,3 +111,13 @@ test('a thermostat stuck open is caught even when the log is a little under ten 
   const short = { ...L, t: t.slice(0, 1000), ch: [{ name: 'ECT', unit: '°F', v: t.slice(0, 1000).map(s => 68 + s * .3) }, L.ch[1]] };
   assert.ok(!F.detectAnomalies(short).some(f => f.title === 'Engine never reached operating temperature'));
 });
+
+test('the same memory told again is recognised; different sides, numbers and days are not merged', () => {
+  S.vehicles = [{ id: 'z', name: 'Zorro', year: 2013, make: 'Ford', model: 'Edge' }]; const same = (a, b) => memory.sameMemory(a, b, 'z');
+  assert.ok(same('Zorro (2013 Ford Edge) developed a squeal from the belt area on 2026-11-02', 'Zorro: 2013 Ford Edge developed a squeal from the belt area on 2026-11-02, suspected idler pulley, and he plans to replace it'));
+  assert.ok(same('Squeal from the belt area, suspected idler pulley; he decided to do it without the puller tool', 'Squeal from the belt area, suspected idler pulley; he decided to wait for the puller tool'));
+  assert.ok(!same('Replaced front brake pads and rotors', 'Replaced rear brake pads and rotors'));
+  assert.ok(!same('Compression on cylinder 1 was 150 psi', 'Compression on cylinder 2 was 165 psi'));
+  assert.ok(!same('Battery voltage resting 12.4 measured on 2026-11-02', 'Battery voltage resting 12.4 measured on 2026-12-02'));
+  assert.ok(!same('Squeal from the belt area', 'Fitted a new cabin air filter'));
+});
